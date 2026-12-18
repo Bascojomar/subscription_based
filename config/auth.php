@@ -13,7 +13,7 @@ function isLoggedIn() {
 // Require login
 function requireLogin() {
     if (!isLoggedIn()) {
-        header("Location: /subscrption-based/");
+        header("Location: /subscrption_based/");
         exit;
     }
 }
