@@ -10,5 +10,5 @@ $_SESSION = [];
 session_destroy();
 
 // Return to login
-header("Location: /subscription-based");
+header("Location: /subscription_based");
 exit;
