@@ -3,14 +3,18 @@
 
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/auth.php';
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 requireLogin();
 
 $user = currentUser();
-
 $isAdmin = isAdmin();
 $isTeacher = isTeacher();
 
@@ -19,16 +23,17 @@ if (!$isAdmin) {
     exit('Unauthorized access.');
 }
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-function materialEscape($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
-}
-
 $pageTitle = 'Teaching Materials';
 $currentPage = 'materials';
+
+function materialEscape($value): string
+{
+    return htmlspecialchars(
+        (string)($value ?? ''),
+        ENT_QUOTES,
+        'UTF-8'
+    );
+}
 
 // CSRF TOKEN
 if (empty($_SESSION['csrf_token'])) {
@@ -47,20 +52,43 @@ $levelFilter = $_GET['level'] ?? '';
 $typeFilter = $_GET['type'] ?? '';
 $statusFilter = $_GET['status'] ?? '';
 
+// DATA
 $materials = [];
-$levelCategories = [];
 $levels = [];
+$levelCategories = [];
 
 $totalMaterials = 0;
 $publishedMaterials = 0;
 $draftMaterials = 0;
 $archivedMaterials = 0;
 
+$pageError = '';
+
+$materialTypes = [
+    'book',
+    'pdf',
+    'worksheet',
+    'presentation',
+    'other'
+];
+
+$materialStatuses = [
+    'published',
+    'draft',
+    'archived'
+];
+
 try {
 
-    // LEVELS
+    // ==========================================
+    // GET ACTIVE LEVELS
+    // ==========================================
+
     $stmt = $pdo->query("
-        SELECT id, level_name
+        SELECT
+            id,
+            level_name,
+            sort_order
         FROM levels
         WHERE status = 'active'
         ORDER BY sort_order ASC
@@ -69,34 +97,60 @@ try {
     $levels = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 
-// LEVEL CATEGORIES FOR MODAL
-$stmt = $pdo->query("
-    SELECT
-        lc.id,
-        lc.level_id,
-        lc.category_id,
-        l.level_name,
-        c.category_name
-    FROM level_categories lc
-    INNER JOIN levels l
-        ON l.id = lc.level_id
-    INNER JOIN categories c
-        ON c.id = lc.category_id
-    WHERE l.status = 'active'
-      AND c.status = 'active'
-    ORDER BY l.sort_order ASC, c.category_name ASC
-");
+    // ==========================================
+    // GET LEVEL AND CATEGORY COMBINATIONS
+    // ==========================================
 
-$levelCategories = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $stmt = $pdo->query("
+        SELECT
+            lc.id,
+            lc.level_id,
+            lc.category_id,
+            l.level_name,
+            c.category_name
+
+        FROM level_categories lc
+
+        INNER JOIN levels l
+            ON l.id = lc.level_id
+
+        INNER JOIN categories c
+            ON c.id = lc.category_id
+
+        WHERE l.status = 'active'
+          AND c.status = 'active'
+
+        ORDER BY
+            l.sort_order ASC,
+            c.category_name ASC
+    ");
+
+    $levelCategories = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 
-    // DASHBOARD COUNTS
+    // ==========================================
+    // MATERIAL STATISTICS
+    // ==========================================
+
     $stmt = $pdo->query("
         SELECT
             COUNT(*) AS total,
-            SUM(status = 'published') AS published,
-            SUM(status = 'draft') AS drafts,
-            SUM(status = 'archived') AS archived
+
+            SUM(
+                CASE WHEN status = 'published'
+                THEN 1 ELSE 0 END
+            ) AS published,
+
+            SUM(
+                CASE WHEN status = 'draft'
+                THEN 1 ELSE 0 END
+            ) AS drafts,
+
+            SUM(
+                CASE WHEN status = 'archived'
+                THEN 1 ELSE 0 END
+            ) AS archived
+
         FROM teaching_materials
     ");
 
@@ -108,7 +162,10 @@ $levelCategories = $stmt->fetchAll(PDO::FETCH_ASSOC);
     $archivedMaterials = (int)($counts['archived'] ?? 0);
 
 
-    // MATERIAL QUERY
+    // ==========================================
+    // GET MATERIALS
+    // ==========================================
+
     $sql = "
         SELECT
             tm.*,
@@ -130,7 +187,7 @@ $levelCategories = $stmt->fetchAll(PDO::FETCH_ASSOC);
         LEFT JOIN users u
             ON u.id = tm.uploaded_by
 
-        WHERE 1=1
+        WHERE 1 = 1
     ";
 
     $params = [];
@@ -147,72 +204,75 @@ $levelCategories = $stmt->fetchAll(PDO::FETCH_ASSOC);
             )
         ";
 
-        $keyword = "%{$search}%";
+        $keyword = '%' . $search . '%';
 
         $params[] = $keyword;
         $params[] = $keyword;
         $params[] = $keyword;
-
     }
 
 
     // LEVEL FILTER
-    if ($levelFilter !== '' && ctype_digit((string)$levelFilter)) {
+    if (
+        $levelFilter !== ''
+        && ctype_digit((string)$levelFilter)
+    ) {
 
-        $sql .= " AND l.id = ? ";
+        $sql .= "
+            AND l.id = ?
+        ";
 
         $params[] = (int)$levelFilter;
-
     }
 
 
     // TYPE FILTER
-    if (in_array($typeFilter, [
-        'book',
-        'pdf',
-        'worksheet',
-        'presentation',
-        'other'
-    ], true)) {
+    if (in_array($typeFilter, $materialTypes, true)) {
 
-        $sql .= " AND tm.material_type = ? ";
+        $sql .= "
+            AND tm.material_type = ?
+        ";
 
         $params[] = $typeFilter;
-
     }
 
 
     // STATUS FILTER
-    if (in_array($statusFilter, [
-        'published',
-        'draft',
-        'archived'
-    ], true)) {
+    if (in_array($statusFilter, $materialStatuses, true)) {
 
-        $sql .= " AND tm.status = ? ";
+        $sql .= "
+            AND tm.status = ?
+        ";
 
         $params[] = $statusFilter;
-
     }
 
 
-    $sql .= " ORDER BY tm.created_at DESC ";
+    // ORDER
+    $sql .= "
+        ORDER BY tm.created_at DESC
+    ";
 
     $stmt = $pdo->prepare($sql);
-
     $stmt->execute($params);
 
     $materials = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 
-} catch (PDOException $e) {
+} catch (Throwable $e) {
 
-    error_log('Materials Page Error: ' . $e->getMessage());
+    error_log(
+        'Materials Page Error: ' . $e->getMessage()
+    );
 
-    $errorMessage = 'Unable to load teaching materials. Please check your database.';
+    $pageError = 'Unable to load teaching materials. Please check your database structure.';
 
 }
 
+
+// ==========================================
+// HEADER AND SIDEBAR
+// ==========================================
 
 include __DIR__ . '/partials/header.php';
 include __DIR__ . '/partials/sidebar.php';
@@ -239,12 +299,12 @@ include __DIR__ . '/partials/sidebar.php';
 
             </div>
 
-
-            <button type="button"
-                    class="btn btn-primary mt-3 mt-md-0"
-                    id="addMaterialButton"
-                    data-bs-toggle="modal"
-                    data-bs-target="#materialModal">
+            <button
+                type="button"
+                class="btn btn-primary mt-3 mt-md-0"
+                id="addMaterialButton"
+                data-bs-toggle="modal"
+                data-bs-target="#materialModal">
 
                 <i class="bi bi-plus-lg me-2"></i>
                 Upload Material
@@ -264,9 +324,11 @@ include __DIR__ . '/partials/sidebar.php';
 
                 <?= materialEscape($successMessage) ?>
 
-                <button type="button"
-                        class="btn-close"
-                        data-bs-dismiss="alert"></button>
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="alert">
+                </button>
 
             </div>
 
@@ -281,9 +343,22 @@ include __DIR__ . '/partials/sidebar.php';
 
                 <?= materialEscape($errorMessage) ?>
 
-                <button type="button"
-                        class="btn-close"
-                        data-bs-dismiss="alert"></button>
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="alert">
+                </button>
+
+            </div>
+
+        <?php endif; ?>
+
+
+        <?php if ($pageError): ?>
+
+            <div class="alert alert-danger">
+
+                <?= materialEscape($pageError) ?>
 
             </div>
 
@@ -452,7 +527,7 @@ include __DIR__ . '/partials/sidebar.php';
         </div>
 
 
-        <!-- MATERIALS TABLE -->
+        <!-- MATERIAL TABLE -->
 
         <div class="card border-0 shadow-sm">
 
@@ -473,7 +548,9 @@ include __DIR__ . '/partials/sidebar.php';
                     </div>
 
                     <span class="badge bg-primary-subtle text-primary px-3 py-2 mt-2">
+
                         <?= count($materials) ?> Results
+
                     </span>
 
                 </div>
@@ -493,11 +570,12 @@ include __DIR__ . '/partials/sidebar.php';
                                     <i class="bi bi-search"></i>
                                 </span>
 
-                                <input type="text"
-                                       name="search"
-                                       class="form-control"
-                                       placeholder="Search materials..."
-                                       value="<?= materialEscape($search) ?>">
+                                <input
+                                    type="text"
+                                    name="search"
+                                    class="form-control"
+                                    placeholder="Search materials..."
+                                    value="<?= materialEscape($search) ?>">
 
                             </div>
 
@@ -508,11 +586,14 @@ include __DIR__ . '/partials/sidebar.php';
 
                             <select name="level" class="form-select">
 
-                                <option value="">All Levels</option>
+                                <option value="">
+                                    All Levels
+                                </option>
 
                                 <?php foreach ($levels as $level): ?>
 
-                                    <option value="<?= (int)$level['id'] ?>"
+                                    <option
+                                        value="<?= (int)$level['id'] ?>"
                                         <?= (string)$levelFilter === (string)$level['id'] ? 'selected' : '' ?>>
 
                                         <?= materialEscape($level['level_name']) ?>
@@ -530,17 +611,14 @@ include __DIR__ . '/partials/sidebar.php';
 
                             <select name="type" class="form-select">
 
-                                <option value="">All Types</option>
+                                <option value="">
+                                    All Types
+                                </option>
 
-                                <?php foreach ([
-                                    'book',
-                                    'pdf',
-                                    'worksheet',
-                                    'presentation',
-                                    'other'
-                                ] as $type): ?>
+                                <?php foreach ($materialTypes as $type): ?>
 
-                                    <option value="<?= $type ?>"
+                                    <option
+                                        value="<?= materialEscape($type) ?>"
                                         <?= $typeFilter === $type ? 'selected' : '' ?>>
 
                                         <?= ucfirst($type) ?>
@@ -558,22 +636,21 @@ include __DIR__ . '/partials/sidebar.php';
 
                             <select name="status" class="form-select">
 
-                                <option value="">All Status</option>
-
-                                <option value="published"
-                                    <?= $statusFilter === 'published' ? 'selected' : '' ?>>
-                                    Published
+                                <option value="">
+                                    All Status
                                 </option>
 
-                                <option value="draft"
-                                    <?= $statusFilter === 'draft' ? 'selected' : '' ?>>
-                                    Draft
-                                </option>
+                                <?php foreach ($materialStatuses as $status): ?>
 
-                                <option value="archived"
-                                    <?= $statusFilter === 'archived' ? 'selected' : '' ?>>
-                                    Archived
-                                </option>
+                                    <option
+                                        value="<?= materialEscape($status) ?>"
+                                        <?= $statusFilter === $status ? 'selected' : '' ?>>
+
+                                        <?= ucfirst($status) ?>
+
+                                    </option>
+
+                                <?php endforeach; ?>
 
                             </select>
 
@@ -582,16 +659,19 @@ include __DIR__ . '/partials/sidebar.php';
 
                         <div class="col-6 col-lg-2 d-flex gap-2">
 
-                            <button type="submit" class="btn btn-primary flex-grow-1">
+                            <button
+                                type="submit"
+                                class="btn btn-primary flex-grow-1">
 
                                 <i class="bi bi-funnel me-1"></i>
                                 Filter
 
                             </button>
 
-                            <a href="materials.php"
-                               class="btn btn-outline-secondary"
-                               title="Reset Filters">
+                            <a
+                                href="materials.php"
+                                class="btn btn-outline-secondary"
+                                title="Reset Filters">
 
                                 <i class="bi bi-arrow-counterclockwise"></i>
 
@@ -604,7 +684,7 @@ include __DIR__ . '/partials/sidebar.php';
                 </form>
 
 
-                <!-- TABLE -->
+                <!-- MATERIALS TABLE -->
 
                 <div class="table-responsive">
 
@@ -615,17 +695,11 @@ include __DIR__ . '/partials/sidebar.php';
                             <tr>
 
                                 <th>Material</th>
-
                                 <th>Level / Category</th>
-
                                 <th>Type</th>
-
                                 <th>Pages</th>
-
                                 <th>Access</th>
-
                                 <th>Status</th>
-
                                 <th class="text-end">Actions</th>
 
                             </tr>
@@ -641,13 +715,9 @@ include __DIR__ . '/partials/sidebar.php';
 
                                 <td colspan="7" class="text-center py-5">
 
-                                    <div class="mb-3">
+                                    <i class="bi bi-folder2-open display-4 text-secondary"></i>
 
-                                        <i class="bi bi-folder2-open display-4 text-secondary"></i>
-
-                                    </div>
-
-                                    <h6 class="fw-bold">
+                                    <h6 class="fw-bold mt-3">
                                         No Materials Found
                                     </h6>
 
@@ -660,7 +730,6 @@ include __DIR__ . '/partials/sidebar.php';
                             </tr>
 
                         <?php else: ?>
-
 
                             <?php foreach ($materials as $material): ?>
 
@@ -677,11 +746,13 @@ include __DIR__ . '/partials/sidebar.php';
                                     ? '../' . ltrim($material['cover_image'], '/')
                                     : null;
 
+                                $status = $material['status'] ?? 'draft';
+
                                 $statusClass = [
                                     'published' => 'success',
                                     'draft' => 'warning',
                                     'archived' => 'secondary'
-                                ][$material['status']] ?? 'secondary';
+                                ][$status] ?? 'secondary';
 
                                 ?>
 
@@ -695,15 +766,17 @@ include __DIR__ . '/partials/sidebar.php';
 
                                             <?php if ($cover): ?>
 
-                                                <img src="<?= materialEscape($cover) ?>"
-                                                     alt="Cover"
-                                                     class="rounded border"
-                                                     style="width:48px;height:60px;object-fit:cover;">
+                                                <img
+                                                    src="<?= materialEscape($cover) ?>"
+                                                    alt="Cover"
+                                                    class="rounded border"
+                                                    style="width:48px;height:60px;object-fit:cover;">
 
                                             <?php else: ?>
 
-                                                <div class="rounded bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center"
-                                                     style="width:48px;height:60px;">
+                                                <div
+                                                    class="rounded bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center"
+                                                    style="width:48px;height:60px;">
 
                                                     <i class="bi bi-file-earmark-pdf fs-3"></i>
 
@@ -724,7 +797,11 @@ include __DIR__ . '/partials/sidebar.php';
 
                                                     &bull;
 
-                                                    <?= number_format(((int)$material['file_size']) / 1048576, 2) ?>
+                                                    <?= number_format(
+                                                        ((int)($material['file_size'] ?? 0)) / 1048576,
+                                                        2
+                                                    ) ?>
+
                                                     MB
 
                                                 </small>
@@ -736,7 +813,7 @@ include __DIR__ . '/partials/sidebar.php';
                                     </td>
 
 
-                                    <!-- LEVEL / CATEGORY -->
+                                    <!-- LEVEL AND CATEGORY -->
 
                                     <td>
 
@@ -756,7 +833,9 @@ include __DIR__ . '/partials/sidebar.php';
                                     <td>
 
                                         <span class="badge bg-light text-dark border">
+
                                             <?= ucfirst(materialEscape($material['material_type'])) ?>
+
                                         </span>
 
                                     </td>
@@ -802,7 +881,7 @@ include __DIR__ . '/partials/sidebar.php';
 
                                         <span class="badge bg-<?= $statusClass ?>-subtle text-<?= $statusClass ?>">
 
-                                            <?= ucfirst(materialEscape($material['status'])) ?>
+                                            <?= ucfirst(materialEscape($status)) ?>
 
                                         </span>
 
@@ -815,9 +894,10 @@ include __DIR__ . '/partials/sidebar.php';
 
                                         <div class="dropdown">
 
-                                            <button class="btn btn-light btn-sm border"
-                                                    type="button"
-                                                    data-bs-toggle="dropdown">
+                                            <button
+                                                class="btn btn-light btn-sm border"
+                                                type="button"
+                                                data-bs-toggle="dropdown">
 
                                                 <i class="bi bi-three-dots-vertical"></i>
 
@@ -828,8 +908,9 @@ include __DIR__ . '/partials/sidebar.php';
 
                                                 <li>
 
-                                                    <a class="dropdown-item"
-                                                       href="material_view.php?id=<?= (int)$material['id'] ?>">
+                                                    <a
+                                                        class="dropdown-item"
+                                                        href="material_view.php?id=<?= (int)$material['id'] ?>">
 
                                                         <i class="bi bi-eye me-2"></i>
                                                         View Details
@@ -841,19 +922,26 @@ include __DIR__ . '/partials/sidebar.php';
 
                                                 <li>
 
-                                                    <button type="button"
-                                                            class="dropdown-item edit-material"
+                                                    <button
+                                                        type="button"
+                                                        class="dropdown-item edit-material"
 
-                                                            data-id="<?= (int)$material['id'] ?>"
-                                                            data-title="<?= materialEscape($material['title']) ?>"
-                                                            data-description="<?= materialEscape($material['description'] ?? '') ?>"
-                                                            data-level="<?= (int)$material['level_category_id'] ?>"
-                                                            data-type="<?= materialEscape($material['material_type']) ?>"
-                                                            data-access="<?= materialEscape($material['access_type']) ?>"
-                                                            data-status="<?= materialEscape($material['status']) ?>"
+                                                        data-id="<?= (int)$material['id'] ?>"
 
-                                                            data-bs-toggle="modal"
-                                                            data-bs-target="#materialModal">
+                                                        data-title="<?= materialEscape($material['title']) ?>"
+
+                                                        data-description="<?= materialEscape($material['description'] ?? '') ?>"
+
+                                                        data-level="<?= (int)$material['level_category_id'] ?>"
+
+                                                        data-type="<?= materialEscape($material['material_type']) ?>"
+
+                                                        data-access="<?= materialEscape($material['access_type']) ?>"
+
+                                                        data-status="<?= materialEscape($status) ?>"
+
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#materialModal">
 
                                                         <i class="bi bi-pencil-square me-2"></i>
                                                         Edit Material
@@ -870,14 +958,16 @@ include __DIR__ . '/partials/sidebar.php';
 
                                                 <li>
 
-                                                    <button type="button"
-                                                            class="dropdown-item text-danger delete-material"
+                                                    <button
+                                                        type="button"
+                                                        class="dropdown-item text-danger delete-material"
 
-                                                            data-id="<?= (int)$material['id'] ?>"
-                                                            data-title="<?= materialEscape($material['title']) ?>"
+                                                        data-id="<?= (int)$material['id'] ?>"
 
-                                                            data-bs-toggle="modal"
-                                                            data-bs-target="#deleteMaterialModal">
+                                                        data-title="<?= materialEscape($material['title']) ?>"
+
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#deleteMaterialModal">
 
                                                         <i class="bi bi-trash me-2"></i>
                                                         Delete Material
@@ -896,7 +986,6 @@ include __DIR__ . '/partials/sidebar.php';
 
                             <?php endforeach; ?>
 
-
                         <?php endif; ?>
 
                         </tbody>
@@ -911,15 +1000,11 @@ include __DIR__ . '/partials/sidebar.php';
                 <div class="d-flex flex-wrap justify-content-between align-items-center mt-3">
 
                     <small class="text-secondary">
-
                         Showing <?= count($materials) ?> material(s)
-
                     </small>
 
                     <small class="text-secondary">
-
                         Last updated materials are displayed first.
-
                     </small>
 
                 </div>
@@ -947,29 +1032,28 @@ include __DIR__ . '/partials/sidebar.php';
 </div>
 
 
-<!-- MATERIAL MODALS -->
+<!-- ======================================
+     MATERIAL MODALS
+====================================== -->
 
 <?php include __DIR__ . '/modal/material_modal.php'; ?>
 
 
-<!-- EDIT / DELETE MODAL SCRIPT -->
+<!-- ======================================
+     SELECT2 AND MATERIAL JAVASCRIPT
+====================================== -->
+
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
 <script>
 
 document.addEventListener('DOMContentLoaded', function () {
 
-// SEARCHABLE LEVEL AND CATEGORY
-const levelCategory = $('#materialLevelCategory');
-
-levelCategory.select2({
-    theme: 'bootstrap-5',
-    width: '100%',
-    placeholder: 'Search level or category...',
-    allowClear: true,
-    dropdownParent: $('#materialModal')
-});
+    // ======================================
+    // ELEMENTS
+    // ======================================
 
     const materialForm = document.getElementById('materialForm');
 
@@ -995,28 +1079,117 @@ levelCategory.select2({
 
     const requiredLabel = document.getElementById('fileRequired');
 
+    const materialModal = document.getElementById('materialModal');
 
+
+    if (!materialForm || !materialModal) {
+        console.error('Material modal elements not found.');
+        return;
+    }
+
+
+    // ======================================
+    // INITIALIZE SELECT2
+    // ======================================
+
+    if (typeof jQuery !== 'undefined' && jQuery.fn.select2) {
+
+        const $levelInput = $('#materialLevelCategory');
+
+        if (!$levelInput.hasClass('select2-hidden-accessible')) {
+
+            $levelInput.select2({
+
+                theme: 'bootstrap-5',
+
+                width: '100%',
+
+                placeholder: 'Search level or category...',
+
+                allowClear: true,
+
+                dropdownParent: $('#materialModal')
+
+            });
+
+        }
+
+    } else {
+
+        console.error('Select2 or jQuery was not loaded.');
+
+    }
+
+
+    // ======================================
+    // UPDATE FILE REQUIREMENT
+    // ======================================
+
+    function updateFileRequirement() {
+
+        const isEdit = actionInput.value === 'edit';
+
+        fileInput.required = !isEdit;
+
+        requiredLabel.classList.toggle('d-none', isEdit);
+
+    }
+
+
+    // ======================================
     // RESET FORM FOR ADD
+    // ======================================
 
-    document.getElementById('addMaterialButton')
-        ?.addEventListener('click', function () {
+    function resetMaterialForm() {
 
-            materialForm.reset();
+        materialForm.reset();
 
-            actionInput.value = 'add';
+        actionInput.value = 'add';
 
-            idInput.value = '';
+        idInput.value = '';
 
-            modalTitle.textContent = 'Upload Teaching Material';
+        modalTitle.textContent = 'Upload Teaching Material';
 
-            fileInput.required = true;
+        fileInput.value = '';
 
-            requiredLabel.classList.remove('d-none');
+        fileInput.required = true;
+
+        requiredLabel.classList.remove('d-none');
+
+        if (
+            typeof jQuery !== 'undefined' &&
+            jQuery.fn.select2
+        ) {
+
+            $('#materialLevelCategory')
+                .val('')
+                .trigger('change');
+
+        }
+
+    }
+
+
+    // ======================================
+    // ADD MATERIAL
+    // ======================================
+
+    const addButton = document.getElementById('addMaterialButton');
+
+    if (addButton) {
+
+        addButton.addEventListener('click', function () {
+
+            resetMaterialForm();
 
         });
 
+    }
 
+
+    // ======================================
     // EDIT MATERIAL
+    // ======================================
 
     document.querySelectorAll('.edit-material').forEach(button => {
 
@@ -1032,8 +1205,6 @@ levelCategory.select2({
 
             descriptionInput.value = this.dataset.description;
 
-            levelInput.value = this.dataset.level;
-
             typeInput.value = this.dataset.type;
 
             accessInput.value = this.dataset.access;
@@ -1042,28 +1213,82 @@ levelCategory.select2({
 
             modalTitle.textContent = 'Edit Teaching Material';
 
+            fileInput.value = '';
+
             fileInput.required = false;
 
             requiredLabel.classList.add('d-none');
+
+
+            // UPDATE SELECT2 VALUE
+
+            if (
+                typeof jQuery !== 'undefined' &&
+                jQuery.fn.select2
+            ) {
+
+                $('#materialLevelCategory')
+                    .val(this.dataset.level)
+                    .trigger('change');
+
+            } else {
+
+                levelInput.value = this.dataset.level;
+
+            }
 
         });
 
     });
 
 
+    // ======================================
     // DELETE MATERIAL
+    // ======================================
 
     document.querySelectorAll('.delete-material').forEach(button => {
 
         button.addEventListener('click', function () {
 
-            document.getElementById('deleteMaterialId').value =
-                this.dataset.id;
+            const deleteId = document.getElementById('deleteMaterialId');
 
-            document.getElementById('deleteMaterialTitle').textContent =
-                this.dataset.title;
+            const deleteTitle = document.getElementById('deleteMaterialTitle');
+
+            if (deleteId && deleteTitle) {
+
+                deleteId.value = this.dataset.id;
+
+                deleteTitle.textContent = this.dataset.title;
+
+            }
 
         });
+
+    });
+
+
+    // ======================================
+    // UPDATE FILE REQUIREMENT ON MODAL OPEN
+    // ======================================
+
+    materialModal.addEventListener('shown.bs.modal', function () {
+
+        updateFileRequirement();
+
+    });
+
+
+    // ======================================
+    // RESET WHEN MODAL CLOSES
+    // ======================================
+
+    materialModal.addEventListener('hidden.bs.modal', function () {
+
+        if (actionInput.value === 'add') {
+
+            resetMaterialForm();
+
+        }
 
     });
 

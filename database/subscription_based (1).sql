@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Dec 18, 2026 at 12:35 PM
+-- Generation Time: Dec 19, 2026 at 06:38 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.0.30
 
@@ -53,6 +53,22 @@ CREATE TABLE `categories` (
   `status` enum('active','inactive') DEFAULT 'active',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `categories`
+--
+
+INSERT INTO `categories` (`id`, `category_name`, `description`, `status`, `created_at`) VALUES
+(1, 'English', 'English language, reading, writing, and communication.', 'active', '2026-12-19 03:44:01'),
+(2, 'Mathematics', 'Numbers, operations, problem solving, and mathematical concepts.', 'active', '2026-12-19 03:44:01'),
+(3, 'Science', 'Science concepts, experiments, and discoveries.', 'active', '2026-12-19 03:44:01'),
+(4, 'Filipino', 'Wika, pagbasa, pagsulat, at panitikan.', 'active', '2026-12-19 03:44:01'),
+(5, 'Araling Panlipunan', 'History, geography, culture, and society.', 'active', '2026-12-19 03:44:01'),
+(6, 'MAPEH', 'Music, Arts, Physical Education, and Health.', 'active', '2026-12-19 03:44:01'),
+(7, 'Edukasyon sa Pagpapakatao', 'Values education and character development.', 'active', '2026-12-19 03:44:01'),
+(8, 'Technology and Livelihood Education', 'Practical skills, technology, and livelihood education.', 'active', '2026-12-19 03:44:01'),
+(9, 'Reading', 'Reading comprehension and literacy activities.', 'active', '2026-12-19 03:44:01'),
+(10, 'General Knowledge', 'General learning activities and educational resources.', 'active', '2026-12-19 03:44:01');
 
 -- --------------------------------------------------------
 
@@ -105,6 +121,172 @@ CREATE TABLE `level_categories` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `level_categories`
+--
+
+INSERT INTO `level_categories` (`id`, `level_id`, `category_id`, `created_at`) VALUES
+(1, 1, 1, '2026-12-19 03:49:20'),
+(2, 1, 2, '2026-12-19 03:49:20'),
+(3, 1, 3, '2026-12-19 03:49:20'),
+(4, 1, 4, '2026-12-19 03:49:20'),
+(5, 1, 5, '2026-12-19 03:49:20'),
+(6, 1, 6, '2026-12-19 03:49:20'),
+(7, 1, 7, '2026-12-19 03:49:20'),
+(8, 1, 8, '2026-12-19 03:49:20'),
+(9, 1, 9, '2026-12-19 03:49:20'),
+(10, 1, 10, '2026-12-19 03:49:20'),
+(11, 2, 1, '2026-12-19 03:49:20'),
+(12, 2, 2, '2026-12-19 03:49:20'),
+(13, 2, 3, '2026-12-19 03:49:20'),
+(14, 2, 4, '2026-12-19 03:49:20'),
+(15, 2, 5, '2026-12-19 03:49:20'),
+(16, 2, 6, '2026-12-19 03:49:20'),
+(17, 2, 7, '2026-12-19 03:49:20'),
+(18, 2, 8, '2026-12-19 03:49:20'),
+(19, 2, 9, '2026-12-19 03:49:20'),
+(20, 2, 10, '2026-12-19 03:49:20'),
+(21, 3, 1, '2026-12-19 03:49:20'),
+(22, 3, 2, '2026-12-19 03:49:20'),
+(23, 3, 3, '2026-12-19 03:49:20'),
+(24, 3, 4, '2026-12-19 03:49:20'),
+(25, 3, 5, '2026-12-19 03:49:20'),
+(26, 3, 6, '2026-12-19 03:49:20'),
+(27, 3, 7, '2026-12-19 03:49:20'),
+(28, 3, 8, '2026-12-19 03:49:20'),
+(29, 3, 9, '2026-12-19 03:49:20'),
+(30, 3, 10, '2026-12-19 03:49:20'),
+(31, 4, 1, '2026-12-19 03:49:20'),
+(32, 4, 2, '2026-12-19 03:49:20'),
+(33, 4, 3, '2026-12-19 03:49:20'),
+(34, 4, 4, '2026-12-19 03:49:20'),
+(35, 4, 5, '2026-12-19 03:49:20'),
+(36, 4, 6, '2026-12-19 03:49:20'),
+(37, 4, 7, '2026-12-19 03:49:20'),
+(38, 4, 8, '2026-12-19 03:49:20'),
+(39, 4, 9, '2026-12-19 03:49:20'),
+(40, 4, 10, '2026-12-19 03:49:20'),
+(41, 5, 1, '2026-12-19 03:49:20'),
+(42, 5, 2, '2026-12-19 03:49:20'),
+(43, 5, 3, '2026-12-19 03:49:20'),
+(44, 5, 4, '2026-12-19 03:49:20'),
+(45, 5, 5, '2026-12-19 03:49:20'),
+(46, 5, 6, '2026-12-19 03:49:20'),
+(47, 5, 7, '2026-12-19 03:49:20'),
+(48, 5, 8, '2026-12-19 03:49:20'),
+(49, 5, 9, '2026-12-19 03:49:20'),
+(50, 5, 10, '2026-12-19 03:49:20'),
+(51, 6, 1, '2026-12-19 03:49:20'),
+(52, 6, 2, '2026-12-19 03:49:20'),
+(53, 6, 3, '2026-12-19 03:49:20'),
+(54, 6, 4, '2026-12-19 03:49:20'),
+(55, 6, 5, '2026-12-19 03:49:20'),
+(56, 6, 6, '2026-12-19 03:49:20'),
+(57, 6, 7, '2026-12-19 03:49:20'),
+(58, 6, 8, '2026-12-19 03:49:20'),
+(59, 6, 9, '2026-12-19 03:49:20'),
+(60, 6, 10, '2026-12-19 03:49:20'),
+(61, 7, 1, '2026-12-19 03:49:20'),
+(62, 7, 2, '2026-12-19 03:49:20'),
+(63, 7, 3, '2026-12-19 03:49:20'),
+(64, 7, 4, '2026-12-19 03:49:20'),
+(65, 7, 5, '2026-12-19 03:49:20'),
+(66, 7, 6, '2026-12-19 03:49:20'),
+(67, 7, 7, '2026-12-19 03:49:20'),
+(68, 7, 8, '2026-12-19 03:49:20'),
+(69, 7, 9, '2026-12-19 03:49:20'),
+(70, 7, 10, '2026-12-19 03:49:20'),
+(71, 8, 1, '2026-12-19 03:49:20'),
+(72, 8, 2, '2026-12-19 03:49:20'),
+(73, 8, 3, '2026-12-19 03:49:20'),
+(74, 8, 4, '2026-12-19 03:49:20'),
+(75, 8, 5, '2026-12-19 03:49:20'),
+(76, 8, 6, '2026-12-19 03:49:20'),
+(77, 8, 7, '2026-12-19 03:49:20'),
+(78, 8, 8, '2026-12-19 03:49:20'),
+(79, 8, 9, '2026-12-19 03:49:20'),
+(80, 8, 10, '2026-12-19 03:49:20'),
+(81, 9, 1, '2026-12-19 03:49:20'),
+(82, 9, 2, '2026-12-19 03:49:20'),
+(83, 9, 3, '2026-12-19 03:49:20'),
+(84, 9, 4, '2026-12-19 03:49:20'),
+(85, 9, 5, '2026-12-19 03:49:20'),
+(86, 9, 6, '2026-12-19 03:49:20'),
+(87, 9, 7, '2026-12-19 03:49:20'),
+(88, 9, 8, '2026-12-19 03:49:20'),
+(89, 9, 9, '2026-12-19 03:49:20'),
+(90, 9, 10, '2026-12-19 03:49:20'),
+(91, 10, 1, '2026-12-19 03:49:20'),
+(92, 10, 2, '2026-12-19 03:49:20'),
+(93, 10, 3, '2026-12-19 03:49:20'),
+(94, 10, 4, '2026-12-19 03:49:20'),
+(95, 10, 5, '2026-12-19 03:49:20'),
+(96, 10, 6, '2026-12-19 03:49:20'),
+(97, 10, 7, '2026-12-19 03:49:20'),
+(98, 10, 8, '2026-12-19 03:49:20'),
+(99, 10, 9, '2026-12-19 03:49:20'),
+(100, 10, 10, '2026-12-19 03:49:20'),
+(101, 11, 1, '2026-12-19 03:49:20'),
+(102, 11, 2, '2026-12-19 03:49:20'),
+(103, 11, 3, '2026-12-19 03:49:20'),
+(104, 11, 4, '2026-12-19 03:49:20'),
+(105, 11, 5, '2026-12-19 03:49:20'),
+(106, 11, 6, '2026-12-19 03:49:20'),
+(107, 11, 7, '2026-12-19 03:49:20'),
+(108, 11, 8, '2026-12-19 03:49:20'),
+(109, 11, 9, '2026-12-19 03:49:20'),
+(110, 11, 10, '2026-12-19 03:49:20'),
+(111, 12, 1, '2026-12-19 03:49:20'),
+(112, 12, 2, '2026-12-19 03:49:20'),
+(113, 12, 3, '2026-12-19 03:49:20'),
+(114, 12, 4, '2026-12-19 03:49:20'),
+(115, 12, 5, '2026-12-19 03:49:20'),
+(116, 12, 6, '2026-12-19 03:49:20'),
+(117, 12, 7, '2026-12-19 03:49:20'),
+(118, 12, 8, '2026-12-19 03:49:20'),
+(119, 12, 9, '2026-12-19 03:49:20'),
+(120, 12, 10, '2026-12-19 03:49:20'),
+(121, 13, 1, '2026-12-19 03:49:20'),
+(122, 13, 2, '2026-12-19 03:49:20'),
+(123, 13, 3, '2026-12-19 03:49:20'),
+(124, 13, 4, '2026-12-19 03:49:20'),
+(125, 13, 5, '2026-12-19 03:49:20'),
+(126, 13, 6, '2026-12-19 03:49:20'),
+(127, 13, 7, '2026-12-19 03:49:20'),
+(128, 13, 8, '2026-12-19 03:49:20'),
+(129, 13, 9, '2026-12-19 03:49:20'),
+(130, 13, 10, '2026-12-19 03:49:20'),
+(131, 14, 1, '2026-12-19 03:49:20'),
+(132, 14, 2, '2026-12-19 03:49:20'),
+(133, 14, 3, '2026-12-19 03:49:20'),
+(134, 14, 4, '2026-12-19 03:49:20'),
+(135, 14, 5, '2026-12-19 03:49:20'),
+(136, 14, 6, '2026-12-19 03:49:20'),
+(137, 14, 7, '2026-12-19 03:49:20'),
+(138, 14, 8, '2026-12-19 03:49:20'),
+(139, 14, 9, '2026-12-19 03:49:20'),
+(140, 14, 10, '2026-12-19 03:49:20'),
+(141, 15, 1, '2026-12-19 03:49:20'),
+(142, 15, 2, '2026-12-19 03:49:20'),
+(143, 15, 3, '2026-12-19 03:49:20'),
+(144, 15, 4, '2026-12-19 03:49:20'),
+(145, 15, 5, '2026-12-19 03:49:20'),
+(146, 15, 6, '2026-12-19 03:49:20'),
+(147, 15, 7, '2026-12-19 03:49:20'),
+(148, 15, 8, '2026-12-19 03:49:20'),
+(149, 15, 9, '2026-12-19 03:49:20'),
+(150, 15, 10, '2026-12-19 03:49:20'),
+(151, 16, 1, '2026-12-19 03:49:20'),
+(152, 16, 2, '2026-12-19 03:49:20'),
+(153, 16, 3, '2026-12-19 03:49:20'),
+(154, 16, 4, '2026-12-19 03:49:20'),
+(155, 16, 5, '2026-12-19 03:49:20'),
+(156, 16, 6, '2026-12-19 03:49:20'),
+(157, 16, 7, '2026-12-19 03:49:20'),
+(158, 16, 8, '2026-12-19 03:49:20'),
+(159, 16, 9, '2026-12-19 03:49:20'),
+(160, 16, 10, '2026-12-19 03:49:20');
+
 -- --------------------------------------------------------
 
 --
@@ -118,6 +300,25 @@ CREATE TABLE `material_pages` (
   `page_image` varchar(500) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `material_pages`
+--
+
+INSERT INTO `material_pages` (`id`, `material_id`, `page_number`, `page_image`, `created_at`) VALUES
+(1, 3, 1, 'uploads/material_pages/material_3_f3a7762b7719/page-01.jpg', '2026-12-19 05:32:55'),
+(2, 3, 2, 'uploads/material_pages/material_3_f3a7762b7719/page-02.jpg', '2026-12-19 05:32:55'),
+(3, 3, 3, 'uploads/material_pages/material_3_f3a7762b7719/page-03.jpg', '2026-12-19 05:32:55'),
+(4, 3, 4, 'uploads/material_pages/material_3_f3a7762b7719/page-04.jpg', '2026-12-19 05:32:55'),
+(5, 3, 5, 'uploads/material_pages/material_3_f3a7762b7719/page-05.jpg', '2026-12-19 05:32:55'),
+(6, 3, 6, 'uploads/material_pages/material_3_f3a7762b7719/page-06.jpg', '2026-12-19 05:32:55'),
+(7, 3, 7, 'uploads/material_pages/material_3_f3a7762b7719/page-07.jpg', '2026-12-19 05:32:55'),
+(8, 3, 8, 'uploads/material_pages/material_3_f3a7762b7719/page-08.jpg', '2026-12-19 05:32:55'),
+(9, 3, 9, 'uploads/material_pages/material_3_f3a7762b7719/page-09.jpg', '2026-12-19 05:32:55'),
+(10, 3, 10, 'uploads/material_pages/material_3_f3a7762b7719/page-10.jpg', '2026-12-19 05:32:55'),
+(11, 3, 11, 'uploads/material_pages/material_3_f3a7762b7719/page-11.jpg', '2026-12-19 05:32:55'),
+(12, 3, 12, 'uploads/material_pages/material_3_f3a7762b7719/page-12.jpg', '2026-12-19 05:32:55'),
+(13, 3, 13, 'uploads/material_pages/material_3_f3a7762b7719/page-13.jpg', '2026-12-19 05:32:55');
 
 -- --------------------------------------------------------
 
@@ -241,6 +442,21 @@ CREATE TABLE `teacher_level_access` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `teacher_material_access`
+--
+
+CREATE TABLE `teacher_material_access` (
+  `id` bigint(20) UNSIGNED NOT NULL,
+  `teacher_id` bigint(20) UNSIGNED NOT NULL,
+  `material_id` bigint(20) UNSIGNED NOT NULL,
+  `status` enum('active','restricted') NOT NULL DEFAULT 'active',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `teacher_subscriptions`
 --
 
@@ -282,6 +498,13 @@ CREATE TABLE `teaching_materials` (
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `teaching_materials`
+--
+
+INSERT INTO `teaching_materials` (`id`, `level_category_id`, `title`, `description`, `material_type`, `file_path`, `cover_image`, `original_filename`, `file_size`, `total_pages`, `access_type`, `status`, `uploaded_by`, `created_at`, `updated_at`) VALUES
+(3, 1, 'trial_02', 'trial_02', 'pdf', 'uploads/materials/36c68ad705104d6c66b5b7d53b77d362.pdf', 'uploads/covers/4a91f0dd922661294ad6f4d1023c2637.png', 'The_Crown_of_Shadows_Production_Master.pdf', 662779, 13, 'free', 'published', 1, '2026-12-19 05:32:54', '2026-12-19 05:32:54');
+
 -- --------------------------------------------------------
 
 --
@@ -307,8 +530,8 @@ CREATE TABLE `users` (
 
 INSERT INTO `users` (`id`, `full_name`, `email`, `password`, `role`, `profile_image`, `status`, `email_verified_at`, `created_at`, `updated_at`) VALUES
 (1, 'System Administrator', 'admin@gmail.com', '$2y$12$9YYLnJuxFaxCIECaoe3FYuKIg8gDoCOn/k76cjn.IgUI96T7T/Jja', 'admin', NULL, 'active', NULL, '2026-12-18 10:01:39', '2026-12-18 10:01:39'),
-(2, 'Juan Dela Cruz', 'jomar@gmail.com', '$2y$12$AQHLKT7UQl641LPOrQ8UUO6QvZeL3/pG9GtGgx5t1jIGVTiG/Ru.G', 'teacher', NULL, 'active', NULL, '2026-12-18 10:01:39', '2026-12-18 10:02:02'),
-(3, 'Maria Santos', 'menchie@gmail.com', '$2y$12$AQHLKT7UQl641LPOrQ8UUO6QvZeL3/pG9GtGgx5t1jIGVTiG/Ru.G', 'teacher', NULL, 'active', NULL, '2026-12-18 10:01:39', '2026-12-18 10:02:14');
+(2, 'Jomar Basco', 'jomar@gmail.com', '$2y$12$AQHLKT7UQl641LPOrQ8UUO6QvZeL3/pG9GtGgx5t1jIGVTiG/Ru.G', 'teacher', NULL, 'active', NULL, '2026-12-18 10:01:39', '2026-12-19 03:56:11'),
+(3, 'Menchie Mateo', 'menchie@gmail.com', '$2y$12$AQHLKT7UQl641LPOrQ8UUO6QvZeL3/pG9GtGgx5t1jIGVTiG/Ru.G', 'teacher', NULL, 'active', NULL, '2026-12-18 10:01:39', '2026-12-19 03:56:17');
 
 --
 -- Indexes for dumped tables
@@ -404,6 +627,14 @@ ALTER TABLE `teacher_level_access`
   ADD KEY `granted_by` (`granted_by`);
 
 --
+-- Indexes for table `teacher_material_access`
+--
+ALTER TABLE `teacher_material_access`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `unique_teacher_material` (`teacher_id`,`material_id`),
+  ADD KEY `fk_tma_material` (`material_id`);
+
+--
 -- Indexes for table `teacher_subscriptions`
 --
 ALTER TABLE `teacher_subscriptions`
@@ -443,7 +674,7 @@ ALTER TABLE `annotations`
 -- AUTO_INCREMENT for table `categories`
 --
 ALTER TABLE `categories`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=11;
 
 --
 -- AUTO_INCREMENT for table `levels`
@@ -455,13 +686,13 @@ ALTER TABLE `levels`
 -- AUTO_INCREMENT for table `level_categories`
 --
 ALTER TABLE `level_categories`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=256;
 
 --
 -- AUTO_INCREMENT for table `material_pages`
 --
 ALTER TABLE `material_pages`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=14;
 
 --
 -- AUTO_INCREMENT for table `plan_levels`
@@ -506,6 +737,12 @@ ALTER TABLE `teacher_level_access`
   MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `teacher_material_access`
+--
+ALTER TABLE `teacher_material_access`
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `teacher_subscriptions`
 --
 ALTER TABLE `teacher_subscriptions`
@@ -515,7 +752,7 @@ ALTER TABLE `teacher_subscriptions`
 -- AUTO_INCREMENT for table `teaching_materials`
 --
 ALTER TABLE `teaching_materials`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
 -- AUTO_INCREMENT for table `users`
@@ -587,6 +824,13 @@ ALTER TABLE `teacher_level_access`
   ADD CONSTRAINT `teacher_level_access_ibfk_1` FOREIGN KEY (`teacher_id`) REFERENCES `users` (`id`),
   ADD CONSTRAINT `teacher_level_access_ibfk_2` FOREIGN KEY (`level_id`) REFERENCES `levels` (`id`),
   ADD CONSTRAINT `teacher_level_access_ibfk_3` FOREIGN KEY (`granted_by`) REFERENCES `users` (`id`);
+
+--
+-- Constraints for table `teacher_material_access`
+--
+ALTER TABLE `teacher_material_access`
+  ADD CONSTRAINT `fk_tma_material` FOREIGN KEY (`material_id`) REFERENCES `teaching_materials` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_tma_teacher` FOREIGN KEY (`teacher_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `teacher_subscriptions`

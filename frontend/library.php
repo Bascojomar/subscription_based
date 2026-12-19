@@ -14,8 +14,6 @@ include __DIR__ . '/partials/sidebar.php';
 
 <div class="main-wrapper">
 
-    <?php include __DIR__ . '/partials/navbar.php'; ?>
-
     <main class="page-content">
 
         <h2 class="page-title">Teaching Library</h2>

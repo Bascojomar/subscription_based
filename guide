@@ -3,3 +3,12 @@ install composer
 composer require smalot/pdfparser
 
 
+https://github.com/oschwartz10612/poppler-windows/releases?utm_source=chatgpt.com
+
+Dapat may ganitong file pagkatapos:
+C:\poppler\Library\bin\pdftoppm.exe
+
+
+Step 2: I-check kung gumagana
+Sa CMD, patakbuhin:
+C:\poppler\Library\bin\pdftoppm.exe -v

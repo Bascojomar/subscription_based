@@ -18,16 +18,18 @@ if (!isAdmin()) {
     exit('Unauthorized access.');
 }
 
-
 // =====================================================
 // CONFIGURATION
 // =====================================================
 
-$baseDirectory = dirname(__DIR__) . '/uploads';
+$rootDirectory = dirname(__DIR__);
+$uploadDirectory = $rootDirectory . '/uploads';
 
-$materialDirectory = $baseDirectory . '/materials';
+$materialDirectory = $uploadDirectory . '/materials';
+$coverDirectory = $uploadDirectory . '/covers';
+$pageDirectory = $uploadDirectory . '/material_pages';
 
-$coverDirectory = $baseDirectory . '/covers';
+$popplerPath = 'C:\\poppler\\Library\\bin\\pdftoppm.exe';
 
 $allowedMaterialExtensions = [
     'pdf', 'ppt', 'pptx', 'doc', 'docx', 'xls', 'xlsx'
@@ -41,29 +43,30 @@ $allowedMaterialTypes = [
     'book', 'pdf', 'worksheet', 'presentation', 'other'
 ];
 
-$allowedAccessTypes = [
-    'free', 'subscription'
-];
+$allowedAccessTypes = ['free', 'subscription'];
 
-$allowedStatuses = [
-    'published', 'draft', 'archived'
-];
+$allowedStatuses = ['published', 'draft', 'archived'];
+
+// Initialize BEFORE try/catch
 
 $newMaterialFile = null;
 $newCoverFile = null;
+$generatedPageFiles = [];
+
+$oldFile = null;
+$oldCover = null;
 
 
 // =====================================================
-// REDIRECT FUNCTION
+// REDIRECT
 // =====================================================
 
-function materialRedirect($type, $message) {
-
+function materialRedirect($type, $message)
+{
     $_SESSION[$type] = $message;
 
     header('Location: ../frontend/materials.php');
     exit;
-
 }
 
 
@@ -71,41 +74,72 @@ function materialRedirect($type, $message) {
 // FILE CLEANUP
 // =====================================================
 
-function removeMaterialFile($relativePath) {
-
+function removeMaterialFile($relativePath)
+{
     if (empty($relativePath)) {
         return;
     }
 
-    $base = realpath(dirname(__DIR__) . '/uploads');
+    $root = realpath(dirname(__DIR__));
 
-    if ($base === false) {
+    if (!$root) {
         return;
     }
 
-    $fullPath = dirname(__DIR__) . '/' . ltrim($relativePath, '/');
-
-    $realPath = realpath($fullPath);
+    $fullPath = realpath(
+        $root . DIRECTORY_SEPARATOR .
+        ltrim($relativePath, '/\\')
+    );
 
     if (
-        $realPath !== false &&
+        $fullPath !== false &&
         strpos(
-            $realPath,
-            $base . DIRECTORY_SEPARATOR
+            $fullPath,
+            $root . DIRECTORY_SEPARATOR
         ) === 0 &&
-        is_file($realPath)
+        is_file($fullPath)
     ) {
-        unlink($realPath);
+        unlink($fullPath);
+    }
+}
+
+function cleanupGeneratedFiles($files)
+{
+    foreach ($files as $file) {
+        if (is_file($file)) {
+            unlink($file);
+        }
     }
 
+    // Remove empty generated directories
+
+    $directories = [];
+
+    foreach ($files as $file) {
+        $directories[] = dirname($file);
+    }
+
+    foreach (array_unique($directories) as $directory) {
+        if (is_dir($directory)) {
+            $remaining = glob($directory . '/*');
+
+            if (empty($remaining)) {
+                rmdir($directory);
+            }
+        }
+    }
 }
 
 
 // =====================================================
-// CREATE UPLOAD DIRECTORIES
+// CREATE DIRECTORIES
 // =====================================================
 
-foreach ([$materialDirectory, $coverDirectory] as $directory) {
+foreach ([
+    $materialDirectory,
+    $coverDirectory,
+    $pageDirectory
+] as $directory) {
 
     if (
         !is_dir($directory) &&
@@ -117,12 +151,11 @@ foreach ([$materialDirectory, $coverDirectory] as $directory) {
             'Unable to create upload directory.'
         );
     }
-
 }
 
 
 // =====================================================
-// FILE UPLOAD FUNCTION
+// UPLOAD FUNCTION
 // =====================================================
 
 function uploadMaterialFile(
@@ -142,9 +175,7 @@ function uploadMaterialFile(
     }
 
     if ($file['error'] !== UPLOAD_ERR_OK) {
-        throw new RuntimeException(
-            'File upload failed. Please try again.'
-        );
+        throw new RuntimeException('File upload failed.');
     }
 
     if (
@@ -157,9 +188,7 @@ function uploadMaterialFile(
     }
 
     if (!is_uploaded_file($file['tmp_name'])) {
-        throw new RuntimeException(
-            'Invalid uploaded file.'
-        );
+        throw new RuntimeException('Invalid uploaded file.');
     }
 
     $originalName = basename($file['name']);
@@ -169,15 +198,10 @@ function uploadMaterialFile(
     );
 
     if (!in_array($extension, $allowedExtensions, true)) {
-        throw new RuntimeException(
-            'Unsupported file extension.'
-        );
+        throw new RuntimeException('Unsupported file extension.');
     }
 
-    // CHECK ACTUAL MIME TYPE
-
     $finfo = new finfo(FILEINFO_MIME_TYPE);
-
     $mime = $finfo->file($file['tmp_name']);
 
     if (
@@ -185,78 +209,203 @@ function uploadMaterialFile(
         !in_array($mime, $mimeMap[$extension], true)
     ) {
         throw new RuntimeException(
-            'The uploaded file does not match its file extension.'
+            'Uploaded file does not match its extension.'
         );
     }
-
-    // GENERATE RANDOM FILE NAME
 
     $filename = bin2hex(random_bytes(16)) . '.' . $extension;
 
     $destination = $directory . DIRECTORY_SEPARATOR . $filename;
 
     if (!move_uploaded_file($file['tmp_name'], $destination)) {
-        throw new RuntimeException(
-            'Unable to save uploaded file.'
-        );
+        throw new RuntimeException('Unable to save uploaded file.');
     }
 
-    // BUILD RELATIVE PATH
-
-    $folder = basename($directory);
-
     return [
-        'path' => 'uploads/' . $folder . '/' . $filename,
+        'path' => 'uploads/' . basename($directory) . '/' . $filename,
+        'full_path' => $destination,
         'original_name' => $originalName,
         'size' => (int)$file['size']
     ];
-
 }
 
 
 // =====================================================
-// PDF PAGE COUNTER
+// PDF PAGE COUNT
 // =====================================================
 
-function getPdfPageCount($filePath) {
-
-    $extension = strtolower(
-        pathinfo($filePath, PATHINFO_EXTENSION)
-    );
-
-    if ($extension !== 'pdf') {
+function getPdfPageCount($filePath)
+{
+    if (
+        strtolower(pathinfo($filePath, PATHINFO_EXTENSION)) !== 'pdf'
+    ) {
         return 0;
     }
 
-    try {
+    $autoload = dirname(__DIR__) . '/vendor/autoload.php';
 
-        $autoload = dirname(__DIR__) . '/vendor/autoload.php';
-
-        if (!file_exists($autoload)) {
-            throw new RuntimeException(
-                'Composer autoload file not found.'
-            );
-        }
-
-        require_once $autoload;
-
-        $parser = new \Smalot\PdfParser\Parser();
-
-        $pdf = $parser->parseFile($filePath);
-
-        return count($pdf->getPages());
-
-    } catch (Throwable $e) {
-
-        error_log(
-            'PDF Page Counter Error: ' . $e->getMessage()
+    if (!file_exists($autoload)) {
+        throw new RuntimeException(
+            'PDF parser is not installed.'
         );
-
-        return 0;
-
     }
 
+    require_once $autoload;
+
+    $parser = new \Smalot\PdfParser\Parser();
+
+    $pdf = $parser->parseFile($filePath);
+
+    return count($pdf->getPages());
 }
+
+
+// =====================================================
+// PDF TO IMAGE CONVERSION
+// =====================================================
+
+function convertPdfToImages(
+    $pdfPath,
+    $materialId,
+    $outputDirectory,
+    $popplerPath
+) {
+
+    if (!file_exists($popplerPath)) {
+        throw new RuntimeException(
+            'Poppler executable not found.'
+        );
+    }
+
+    if (!is_file($pdfPath)) {
+        throw new RuntimeException('PDF file not found.');
+    }
+
+    $folderName = 'material_' . $materialId . '_' .
+        bin2hex(random_bytes(6));
+
+    $targetDirectory = $outputDirectory . '/' . $folderName;
+
+    if (!mkdir($targetDirectory, 0755, true)) {
+        throw new RuntimeException(
+            'Unable to create page directory.'
+        );
+    }
+
+    $prefix = $targetDirectory . '/page';
+
+    $command = escapeshellarg($popplerPath)
+        . ' -jpeg -r 110 '
+        . escapeshellarg($pdfPath)
+        . ' '
+        . escapeshellarg($prefix);
+
+    $output = [];
+    $returnCode = 0;
+
+    exec($command . ' 2>&1', $output, $returnCode);
+
+    if ($returnCode !== 0) {
+        throw new RuntimeException(
+            'PDF conversion failed: ' . implode(' ', $output)
+        );
+    }
+
+    $images = glob($targetDirectory . '/page-*.jpg');
+
+    if (!$images) {
+        throw new RuntimeException(
+            'No PDF pages were generated.'
+        );
+    }
+
+    natsort($images);
+    $images = array_values($images);
+
+    $pages = [];
+
+    foreach ($images as $index => $image) {
+
+        $pages[] = [
+            'page_number' => $index + 1,
+
+            'page_image' => 'uploads/material_pages/' .
+                $folderName . '/' . basename($image),
+
+            'full_path' => $image
+        ];
+    }
+
+    return $pages;
+}
+
+
+// =====================================================
+// DELETE EXISTING MATERIAL PAGES
+// =====================================================
+
+function deleteMaterialPages($pdo, $materialId)
+{
+    $stmt = $pdo->prepare("
+        SELECT page_image
+        FROM material_pages
+        WHERE material_id = ?
+    ");
+
+    $stmt->execute([$materialId]);
+
+    $pages = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+    $stmt = $pdo->prepare("
+        DELETE FROM material_pages
+        WHERE material_id = ?
+    ");
+
+    $stmt->execute([$materialId]);
+
+    foreach ($pages as $page) {
+        removeMaterialFile($page);
+    }
+}
+
+
+// =====================================================
+// MIME TYPES
+// =====================================================
+
+$materialMimeMap = [
+
+    'pdf' => ['application/pdf'],
+
+    'ppt' => ['application/vnd.ms-powerpoint'],
+
+    'pptx' => [
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'application/zip'
+    ],
+
+    'doc' => ['application/msword'],
+
+    'docx' => [
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/zip'
+    ],
+
+    'xls' => ['application/vnd.ms-excel'],
+
+    'xlsx' => [
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/zip'
+    ]
+
+];
+
+$coverMimeMap = [
+    'jpg' => ['image/jpeg'],
+    'jpeg' => ['image/jpeg'],
+    'png' => ['image/png'],
+    'webp' => ['image/webp']
+];
 
 
 // =====================================================
@@ -274,10 +423,7 @@ if (
     !is_string($token) ||
     !hash_equals($_SESSION['csrf_token'], $token)
 ) {
-    materialRedirect(
-        'error',
-        'Invalid security token. Please refresh the page.'
-    );
+    materialRedirect('error', 'Invalid security token.');
 }
 
 $action = $_POST['action'] ?? '';
@@ -287,7 +433,6 @@ if (!in_array($action, ['add', 'edit', 'delete'], true)) {
 }
 
 $user = currentUser();
-
 $adminId = (int)$user['id'];
 
 $materialId = filter_var(
@@ -297,62 +442,13 @@ $materialId = filter_var(
 
 
 // =====================================================
-// MIME TYPES
-// =====================================================
-
-$materialMimeMap = [
-
-    'pdf' => [
-        'application/pdf'
-    ],
-
-    'ppt' => [
-        'application/vnd.ms-powerpoint'
-    ],
-
-    'pptx' => [
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        'application/zip'
-    ],
-
-    'doc' => [
-        'application/msword'
-    ],
-
-    'docx' => [
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'application/zip'
-    ],
-
-    'xls' => [
-        'application/vnd.ms-excel'
-    ],
-
-    'xlsx' => [
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'application/zip'
-    ]
-
-];
-
-$coverMimeMap = [
-
-    'jpg' => ['image/jpeg'],
-
-    'jpeg' => ['image/jpeg'],
-
-    'png' => ['image/png'],
-
-    'webp' => ['image/webp']
-
-];
-
-
-// =====================================================
 // MAIN PROCESS
 // =====================================================
 
 try {
+
+    $pdo->beginTransaction();
+
 
     // =================================================
     // ADD MATERIAL
@@ -361,7 +457,6 @@ try {
     if ($action === 'add') {
 
         $title = trim($_POST['title'] ?? '');
-
         $description = trim($_POST['description'] ?? '');
 
         $levelCategoryId = filter_var(
@@ -370,13 +465,8 @@ try {
         );
 
         $materialType = $_POST['material_type'] ?? '';
-
         $accessType = $_POST['access_type'] ?? '';
-
         $status = $_POST['status'] ?? 'draft';
-
-
-        // VALIDATE INPUT
 
         if (
             $title === '' ||
@@ -387,23 +477,18 @@ try {
             !in_array($status, $allowedStatuses, true)
         ) {
             throw new RuntimeException(
-                'Please complete all required fields correctly.'
+                'Please complete all required fields.'
             );
         }
-
-
-        // CHECK LEVEL AND CATEGORY
 
         $stmt = $pdo->prepare("
             SELECT lc.id
             FROM level_categories lc
-            INNER JOIN levels l
-                ON l.id = lc.level_id
-            INNER JOIN categories c
-                ON c.id = lc.category_id
+            INNER JOIN levels l ON l.id = lc.level_id
+            INNER JOIN categories c ON c.id = lc.category_id
             WHERE lc.id = ?
-            AND l.status = 'active'
-            AND c.status = 'active'
+              AND l.status = 'active'
+              AND c.status = 'active'
             LIMIT 1
         ");
 
@@ -411,12 +496,9 @@ try {
 
         if (!$stmt->fetch()) {
             throw new RuntimeException(
-                'Selected level or category is unavailable.'
+                'Invalid level or category.'
             );
         }
-
-
-        // UPLOAD MATERIAL FILE
 
         $newMaterialFile = uploadMaterialFile(
             $_FILES['material_file'] ?? null,
@@ -432,9 +514,6 @@ try {
             );
         }
 
-
-        // UPLOAD COVER IMAGE
-
         $newCoverFile = uploadMaterialFile(
             $_FILES['cover_image'] ?? null,
             $coverDirectory,
@@ -443,19 +522,21 @@ try {
             $coverMimeMap
         );
 
+        $totalPages = 0;
 
-        // AUTOMATIC PDF PAGE COUNT
-
-        $totalPages = getPdfPageCount(
-            dirname(__DIR__) . '/' . $newMaterialFile['path']
-        );
-
-
-        // INSERT DATABASE
+        if (
+            strtolower(pathinfo(
+                $newMaterialFile['path'],
+                PATHINFO_EXTENSION
+            )) === 'pdf'
+        ) {
+            $totalPages = getPdfPageCount(
+                $newMaterialFile['full_path']
+            );
+        }
 
         $stmt = $pdo->prepare("
             INSERT INTO teaching_materials (
-
                 level_category_id,
                 title,
                 description,
@@ -468,45 +549,56 @@ try {
                 access_type,
                 status,
                 uploaded_by
-
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
 
         $stmt->execute([
-
             $levelCategoryId,
-
             $title,
-
-            $description !== '' ? $description : null,
-
+            $description ?: null,
             $materialType,
-
             $newMaterialFile['path'],
-
             $newCoverFile['path'] ?? null,
-
             $newMaterialFile['original_name'],
-
             $newMaterialFile['size'],
-
             $totalPages,
-
             $accessType,
-
             $status,
-
             $adminId
-
         ]);
 
+        $materialId = (int)$pdo->lastInsertId();
 
-        materialRedirect(
-            'success',
-            'Teaching material uploaded successfully.'
-        );
+        if ($totalPages > 0) {
 
+            $pages = convertPdfToImages(
+                $newMaterialFile['full_path'],
+                $materialId,
+                $pageDirectory,
+                $popplerPath
+            );
+
+            foreach ($pages as $page) {
+
+                $generatedPageFiles[] = $page['full_path'];
+
+                $stmt = $pdo->prepare("
+                    INSERT INTO material_pages (
+                        material_id,
+                        page_number,
+                        page_image
+                    )
+                    VALUES (?, ?, ?)
+                ");
+
+                $stmt->execute([
+                    $materialId,
+                    $page['page_number'],
+                    $page['page_image']
+                ]);
+            }
+        }
     }
 
 
@@ -521,7 +613,6 @@ try {
         }
 
         $title = trim($_POST['title'] ?? '');
-
         $description = trim($_POST['description'] ?? '');
 
         $levelCategoryId = filter_var(
@@ -530,13 +621,8 @@ try {
         );
 
         $materialType = $_POST['material_type'] ?? '';
-
         $accessType = $_POST['access_type'] ?? '';
-
         $status = $_POST['status'] ?? 'draft';
-
-
-        // VALIDATE INPUT
 
         if (
             $title === '' ||
@@ -547,12 +633,9 @@ try {
             !in_array($status, $allowedStatuses, true)
         ) {
             throw new RuntimeException(
-                'Please check the material information.'
+                'Please check material information.'
             );
         }
-
-
-        // GET EXISTING MATERIAL
 
         $stmt = $pdo->prepare("
             SELECT *
@@ -569,19 +652,14 @@ try {
             throw new RuntimeException('Material not found.');
         }
 
-
-        // CHECK LEVEL AND CATEGORY
-
         $stmt = $pdo->prepare("
             SELECT lc.id
             FROM level_categories lc
-            INNER JOIN levels l
-                ON l.id = lc.level_id
-            INNER JOIN categories c
-                ON c.id = lc.category_id
+            INNER JOIN levels l ON l.id = lc.level_id
+            INNER JOIN categories c ON c.id = lc.category_id
             WHERE lc.id = ?
-            AND l.status = 'active'
-            AND c.status = 'active'
+              AND l.status = 'active'
+              AND c.status = 'active'
             LIMIT 1
         ");
 
@@ -589,12 +667,9 @@ try {
 
         if (!$stmt->fetch()) {
             throw new RuntimeException(
-                'Selected level or category is unavailable.'
+                'Invalid level or category.'
             );
         }
-
-
-        // OPTIONAL MATERIAL FILE REPLACEMENT
 
         $newMaterialFile = uploadMaterialFile(
             $_FILES['material_file'] ?? null,
@@ -604,9 +679,6 @@ try {
             $materialMimeMap
         );
 
-
-        // OPTIONAL COVER REPLACEMENT
-
         $newCoverFile = uploadMaterialFile(
             $_FILES['cover_image'] ?? null,
             $coverDirectory,
@@ -615,11 +687,11 @@ try {
             $coverMimeMap
         );
 
-
-        // PRESERVE EXISTING FILES IF NOT REPLACED
-
         $filePath = $newMaterialFile['path']
             ?? $existing['file_path'];
+
+        $coverPath = $newCoverFile['path']
+            ?? $existing['cover_image'];
 
         $originalFilename = $newMaterialFile['original_name']
             ?? $existing['original_filename'];
@@ -627,25 +699,42 @@ try {
         $fileSize = $newMaterialFile['size']
             ?? $existing['file_size'];
 
-        $coverPath = $newCoverFile['path']
-            ?? $existing['cover_image'];
+        $totalPages = (int)$existing['total_pages'];
 
+        $replacePages = false;
+        $newPages = [];
 
-        // UPDATE PAGE COUNT IF FILE IS REPLACED
+        if ($newMaterialFile) {
 
-        $totalPages = $newMaterialFile
-            ? getPdfPageCount(
-                dirname(__DIR__) . '/' . $newMaterialFile['path']
-            )
-            : (int)$existing['total_pages'];
+            $isPdf = strtolower(pathinfo(
+                $newMaterialFile['path'],
+                PATHINFO_EXTENSION
+            )) === 'pdf';
 
+            $totalPages = $isPdf
+                ? getPdfPageCount($newMaterialFile['full_path'])
+                : 0;
 
-        // UPDATE DATABASE
+            if ($isPdf) {
+
+                $newPages = convertPdfToImages(
+                    $newMaterialFile['full_path'],
+                    $materialId,
+                    $pageDirectory,
+                    $popplerPath
+                );
+
+                foreach ($newPages as $page) {
+                    $generatedPageFiles[] = $page['full_path'];
+                }
+            }
+
+            $replacePages = true;
+        }
 
         $stmt = $pdo->prepare("
             UPDATE teaching_materials
             SET
-
                 level_category_id = ?,
                 title = ?,
                 description = ?,
@@ -657,55 +746,54 @@ try {
                 total_pages = ?,
                 access_type = ?,
                 status = ?
-
             WHERE id = ?
         ");
 
         $stmt->execute([
-
             $levelCategoryId,
-
             $title,
-
-            $description !== '' ? $description : null,
-
+            $description ?: null,
             $materialType,
-
             $filePath,
-
             $coverPath,
-
             $originalFilename,
-
             $fileSize,
-
             $totalPages,
-
             $accessType,
-
             $status,
-
             $materialId
-
         ]);
 
+        if ($replacePages) {
 
-        // DELETE OLD FILES AFTER SUCCESSFUL UPDATE
+            deleteMaterialPages($pdo, $materialId);
+
+            foreach ($newPages as $page) {
+
+                $stmt = $pdo->prepare("
+                    INSERT INTO material_pages (
+                        material_id,
+                        page_number,
+                        page_image
+                    )
+                    VALUES (?, ?, ?)
+                ");
+
+                $stmt->execute([
+                    $materialId,
+                    $page['page_number'],
+                    $page['page_image']
+                ]);
+            }
+        }
 
         if ($newMaterialFile) {
-            removeMaterialFile($existing['file_path']);
+            $oldFile = $existing['file_path'];
         }
 
         if ($newCoverFile) {
-            removeMaterialFile($existing['cover_image']);
+            $oldCover = $existing['cover_image'];
         }
-
-
-        materialRedirect(
-            'success',
-            'Teaching material updated successfully.'
-        );
-
     }
 
 
@@ -718,9 +806,6 @@ try {
         if (!$materialId || $materialId <= 0) {
             throw new RuntimeException('Invalid material ID.');
         }
-
-
-        // GET FILE PATHS
 
         $stmt = $pdo->prepare("
             SELECT file_path, cover_image
@@ -737,8 +822,7 @@ try {
             throw new RuntimeException('Material not found.');
         }
 
-
-        // DELETE DATABASE RECORD
+        deleteMaterialPages($pdo, $materialId);
 
         $stmt = $pdo->prepare("
             DELETE FROM teaching_materials
@@ -753,23 +837,60 @@ try {
             );
         }
 
-
-        // DELETE PHYSICAL FILES
-
-        removeMaterialFile($material['file_path']);
-
-        removeMaterialFile($material['cover_image']);
-
-
-        materialRedirect(
-            'success',
-            'Teaching material deleted successfully.'
-        );
-
+        $oldFile = $material['file_path'];
+        $oldCover = $material['cover_image'];
     }
 
 
-} catch (Exception $e) {
+    // =================================================
+    // COMMIT
+    // =================================================
+
+    $pdo->commit();
+
+
+    // DELETE OLD FILES AFTER SUCCESSFUL COMMIT
+
+    if ($oldFile) {
+        removeMaterialFile($oldFile);
+    }
+
+    if ($oldCover) {
+        removeMaterialFile($oldCover);
+    }
+
+
+    // =================================================
+    // SUCCESS
+    // =================================================
+
+    if ($action === 'add') {
+        materialRedirect(
+            'success',
+            'Material uploaded and PDF pages generated successfully.'
+        );
+    }
+
+    if ($action === 'edit') {
+        materialRedirect(
+            'success',
+            'Material updated successfully.'
+        );
+    }
+
+    materialRedirect(
+        'success',
+        'Material deleted successfully.'
+    );
+
+
+} catch (Throwable $e) {
+
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+
+    // Remove newly uploaded files only
 
     if ($newMaterialFile !== null) {
         removeMaterialFile($newMaterialFile['path']);
@@ -779,11 +900,18 @@ try {
         removeMaterialFile($newCoverFile['path']);
     }
 
-    error_log('Material Process Error: ' . $e->getMessage());
+    // Remove newly generated PDF pages
+
+    cleanupGeneratedFiles($generatedPageFiles);
+
+    error_log(
+        'Material Process Error: ' . $e->getMessage()
+    );
 
     materialRedirect(
         'error',
-        'Something went wrong while processing the material.'
+        $e instanceof RuntimeException
+            ? $e->getMessage()
+            : 'Something went wrong while processing the material.'
     );
-
 }

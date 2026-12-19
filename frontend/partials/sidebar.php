@@ -47,6 +47,12 @@
                     Teaching Materials
                 </a>
 
+                <a href="material_pages.php"
+                class="nav-link <?= ($currentPage ?? '') === 'material_pages' ? 'active' : '' ?>">
+                    <i class="bi bi-file-earmark-image"></i>
+                    Material Pages
+                </a>
+
                 <a href="rewards.php" class="nav-link">
                     <i class="bi bi-trophy"></i>
                     Rewards Management

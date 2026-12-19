@@ -11,6 +11,12 @@ requireLogin();
 
 $user = currentUser();
 
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$csrfToken = $_SESSION['csrf_token'];
+
 $isAdmin = isAdmin();
 $isTeacher = isTeacher();
 
@@ -264,6 +270,24 @@ require_once __DIR__ . '/partials/sidebar.php';
     min-width: 38px;
 }
 
+#canvasWrapper {
+    position: relative;
+    line-height: 0;
+}
+
+#pdfCanvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+#annotationCanvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+}
+
 .pdf-page-area {
     background: #525659;
     min-height: 650px;
@@ -478,77 +502,82 @@ require_once __DIR__ . '/partials/sidebar.php';
 
                 <div class="pdf-toolbar">
 
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
 
-                        <button
-                            type="button"
-                            class="btn btn-sm btn-outline-light"
-                            id="previousPage"
-                            title="Previous Page"
-                        >
-                            <i class="bi bi-chevron-left"></i>
-                        </button>
+                                <button type="button" class="btn btn-sm btn-outline-light" id="previousPage">
+                                    <i class="bi bi-chevron-left"></i>
+                                </button>
 
-                        <span class="pdf-page-status">
+                                <span class="pdf-page-status">
+                                    Page <span id="pageNumber">1</span> /
+                                    <span id="pageCount"><?= (int)$material['total_pages'] ?></span>
+                                </span>
 
-                            Page
+                                <button type="button" class="btn btn-sm btn-outline-light" id="nextPage">
+                                    <i class="bi bi-chevron-right"></i>
+                                </button>
 
-                            <span id="pageNumber">1</span>
+                            </div>
 
-                            /
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
 
-                            <span id="pageCount">
-                                <?= (int)$material['total_pages'] ?>
-                            </span>
+                                <button type="button" class="btn btn-sm btn-outline-light" id="zoomOut">
+                                    <i class="bi bi-zoom-out"></i>
+                                </button>
 
-                        </span>
+                                <span id="zoomLevel">100%</span>
 
-                        <button
-                            type="button"
-                            class="btn btn-sm btn-outline-light"
-                            id="nextPage"
-                            title="Next Page"
-                        >
-                            <i class="bi bi-chevron-right"></i>
-                        </button>
+                                <button type="button" class="btn btn-sm btn-outline-light" id="zoomIn">
+                                    <i class="bi bi-zoom-in"></i>
+                                </button>
 
-                    </div>
+                                <button type="button" class="btn btn-sm btn-outline-light" id="fullscreenButton">
+                                    <i class="bi bi-arrows-fullscreen"></i>
+                                </button>
 
+                            </div>
 
-                    <div class="d-flex align-items-center gap-2">
+                        </div>
 
-                        <button
-                            type="button"
-                            class="btn btn-sm btn-outline-light"
-                            id="zoomOut"
-                            title="Zoom Out"
-                        >
-                            <i class="bi bi-zoom-out"></i>
-                        </button>
+                        <!-- ANNOTATION TOOLBAR -->
 
-                        <span id="zoomLevel">100%</span>
+                        <div class="d-flex align-items-center flex-wrap gap-2 p-3 bg-light border-bottom">
 
-                        <button
-                            type="button"
-                            class="btn btn-sm btn-outline-light"
-                            id="zoomIn"
-                            title="Zoom In"
-                        >
-                            <i class="bi bi-zoom-in"></i>
-                        </button>
+                            <strong class="me-2">Annotation:</strong>
 
-                        <button
-                            type="button"
-                            class="btn btn-sm btn-outline-light"
-                            id="fullscreenButton"
-                            title="Fullscreen"
-                        >
-                            <i class="bi bi-arrows-fullscreen"></i>
-                        </button>
+                            <button type="button" class="btn btn-sm btn-primary annotation-tool" data-tool="pen">
+                                <i class="bi bi-pencil"></i> Pen
+                            </button>
 
-                    </div>
+                            <button type="button" class="btn btn-sm btn-outline-warning annotation-tool" data-tool="highlighter">
+                                <i class="bi bi-highlighter"></i> Highlighter
+                            </button>
 
-                </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary annotation-tool" data-tool="eraser">
+                                <i class="bi bi-eraser"></i> Eraser
+                            </button>
+
+                            <label class="d-flex align-items-center gap-2 mb-0">
+                                Color
+                                <input type="color" id="annotationColor" value="#ff0000">
+                            </label>
+
+                            <label class="d-flex align-items-center gap-2 mb-0">
+                                Thickness
+                                <input type="range" id="annotationWidth" min="2" max="30" value="4">
+                            </label>
+
+                            <button type="button" class="btn btn-sm btn-success" id="saveAnnotations">
+                                <i class="bi bi-save"></i> Save
+                            </button>
+
+                            <button type="button" class="btn btn-sm btn-danger" id="clearAnnotations">
+                                <i class="bi bi-trash"></i> Clear Page
+                            </button>
+
+                            <span id="annotationStatus" class="small text-muted"></span>
+
+                        </div>
 
 
                 <div class="pdf-page-area" id="pdfViewerArea">
@@ -561,7 +590,23 @@ require_once __DIR__ . '/partials/sidebar.php';
 
                     </div>
 
-                    <canvas id="pdfCanvas" style="display:none;"></canvas>
+                    <<div id="canvasWrapper" style="position:relative; display:none; margin:auto;">
+
+                        <canvas id="pdfCanvas"
+                            style="display:block; background:white;">
+                        </canvas>
+
+                        <canvas id="annotationCanvas"
+                            style="
+                                position:absolute;
+                                top:0;
+                                left:0;
+                                cursor:crosshair;
+                                touch-action:none;
+                            ">
+                        </canvas>
+
+                    </div>
 
                 </div>
 
@@ -610,137 +655,125 @@ require_once __DIR__ . '/partials/sidebar.php';
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
-<script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
+<script>
 pdfjsLib.GlobalWorkerOptions.workerSrc =
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
 const pdfUrl = <?= json_encode($fileUrl) ?>;
+const materialId = <?= (int)$material['id'] ?>;
+const csrfToken = <?= json_encode($csrfToken) ?>;
 
 const canvas = document.getElementById('pdfCanvas');
-
 const context = canvas.getContext('2d');
 
+const annotationCanvas = document.getElementById('annotationCanvas');
+const annotationContext = annotationCanvas.getContext('2d');
+
+const canvasWrapper = document.getElementById('canvasWrapper');
 const loadingElement = document.getElementById('pdfLoading');
 
-const pageNumberElement = document.getElementById('pageNumber');
-
-const pageCountElement = document.getElementById('pageCount');
-
-const zoomLevelElement = document.getElementById('zoomLevel');
-
 let pdfDocument = null;
-
 let currentPage = 1;
-
 let zoom = 1;
-
 let rendering = false;
-
 let pendingPage = null;
+
+let selectedTool = 'pen';
+let drawing = false;
+let currentStroke = null;
+
+let savedStrokes = [];
+let pendingStrokes = [];
+
+const colorInput = document.getElementById('annotationColor');
+const widthInput = document.getElementById('annotationWidth');
+const statusElement = document.getElementById('annotationStatus');
 
 
 // =====================================================
 // LOAD PDF
 // =====================================================
 
-pdfjsLib.getDocument(pdfUrl).promise
-
-.then(function(pdf) {
+pdfjsLib.getDocument(pdfUrl).promise.then(function(pdf) {
 
     pdfDocument = pdf;
 
-    pageCountElement.textContent = pdf.numPages;
+    document.getElementById('pageCount').textContent = pdf.numPages;
 
     loadingElement.style.display = 'none';
+    canvasWrapper.style.display = 'block';
 
-    canvas.style.display = 'block';
+    renderPage(1);
 
-    renderPage(currentPage);
-
-})
-
-.catch(function(error) {
+}).catch(function(error) {
 
     console.error(error);
 
-    loadingElement.innerHTML = `
-        <div class="text-danger">
-            <i class="bi bi-exclamation-triangle display-4"></i>
-            <p class="mt-3">Unable to load PDF document.</p>
-            <p>Please check the uploaded PDF file.</p>
-        </div>
-    `;
+    loadingElement.innerHTML =
+        '<p class="text-danger">Unable to load PDF document.</p>';
 
 });
 
 
 // =====================================================
-// RENDER PAGE
+// RENDER PDF PAGE
 // =====================================================
 
 function renderPage(pageNumber) {
 
-    if (!pdfDocument) {
-        return;
-    }
+    if (!pdfDocument) return;
 
     if (rendering) {
-
         pendingPage = pageNumber;
-
         return;
-
     }
 
     rendering = true;
 
     pdfDocument.getPage(pageNumber).then(function(page) {
 
-        const viewport = page.getViewport({
-            scale: zoom
-        });
+        const viewport = page.getViewport({ scale: zoom });
 
         canvas.width = viewport.width;
-
         canvas.height = viewport.height;
 
-        const renderContext = {
+        annotationCanvas.width = viewport.width;
+        annotationCanvas.height = viewport.height;
+
+        canvasWrapper.style.width = viewport.width + 'px';
+        canvasWrapper.style.maxWidth = '100%';
+
+        annotationCanvas.style.width = '100%';
+        annotationCanvas.style.height = '100%';
+
+        return page.render({
             canvasContext: context,
             viewport: viewport
-        };
+        }).promise;
 
-        return page.render(renderContext).promise;
-
-    })
-
-    .then(function() {
-
-        rendering = false;
+    }).then(function() {
 
         currentPage = pageNumber;
 
-        pageNumberElement.textContent = currentPage;
-
-        zoomLevelElement.textContent =
+        document.getElementById('pageNumber').textContent = currentPage;
+        document.getElementById('zoomLevel').textContent =
             Math.round(zoom * 100) + '%';
-
-        if (pendingPage !== null) {
-
-            const nextPage = pendingPage;
-
-            pendingPage = null;
-
-            renderPage(nextPage);
-
-        }
-
-    })
-
-    .catch(function(error) {
 
         rendering = false;
 
+        loadAnnotations();
+
+        if (pendingPage !== null) {
+            const next = pendingPage;
+            pendingPage = null;
+            renderPage(next);
+        }
+
+    }).catch(function(error) {
+
+        rendering = false;
         console.error(error);
 
     });
@@ -749,97 +782,430 @@ function renderPage(pageNumber) {
 
 
 // =====================================================
-// PREVIOUS PAGE
+// PAGE NAVIGATION
 // =====================================================
 
-document.getElementById('previousPage').addEventListener(
-    'click',
-    function() {
+document.getElementById('previousPage').addEventListener('click', function() {
 
-        if (currentPage <= 1) {
-            return;
-        }
-
+    if (currentPage > 1) {
         renderPage(currentPage - 1);
-
     }
-);
 
+});
 
-// =====================================================
-// NEXT PAGE
-// =====================================================
+document.getElementById('nextPage').addEventListener('click', function() {
 
-document.getElementById('nextPage').addEventListener(
-    'click',
-    function() {
-
-        if (!pdfDocument || currentPage >= pdfDocument.numPages) {
-            return;
-        }
-
+    if (pdfDocument && currentPage < pdfDocument.numPages) {
         renderPage(currentPage + 1);
-
     }
-);
+
+});
 
 
 // =====================================================
-// ZOOM IN
+// ZOOM
 // =====================================================
 
-document.getElementById('zoomIn').addEventListener(
-    'click',
-    function() {
+document.getElementById('zoomIn').addEventListener('click', function() {
 
-        zoom = Math.min(zoom + 0.2, 3);
+    zoom = Math.min(zoom + 0.2, 3);
+    renderPage(currentPage);
 
-        renderPage(currentPage);
+});
 
-    }
-);
+document.getElementById('zoomOut').addEventListener('click', function() {
 
+    zoom = Math.max(zoom - 0.2, 0.5);
+    renderPage(currentPage);
 
-// =====================================================
-// ZOOM OUT
-// =====================================================
-
-document.getElementById('zoomOut').addEventListener(
-    'click',
-    function() {
-
-        zoom = Math.max(zoom - 0.2, 0.5);
-
-        renderPage(currentPage);
-
-    }
-);
+});
 
 
 // =====================================================
 // FULLSCREEN
 // =====================================================
 
-document.getElementById('fullscreenButton').addEventListener(
-    'click',
-    function() {
+document.getElementById('fullscreenButton').addEventListener('click', function() {
 
-        const viewer = document.getElementById('pdfViewerArea');
+    const viewer = document.getElementById('pdfViewerArea');
 
-        if (!document.fullscreenElement) {
+    if (!document.fullscreenElement) {
+        viewer.requestFullscreen().catch(console.error);
+    } else {
+        document.exitFullscreen();
+    }
 
-            viewer.requestFullscreen().catch(function(error) {
-                console.error(error);
-            });
+});
 
-        } else {
 
-            document.exitFullscreen();
+// =====================================================
+// SELECT ANNOTATION TOOL
+// =====================================================
 
+document.querySelectorAll('.annotation-tool').forEach(function(button) {
+
+    button.addEventListener('click', function() {
+
+        selectedTool = this.dataset.tool;
+
+        document.querySelectorAll('.annotation-tool').forEach(function(btn) {
+            btn.classList.remove('btn-primary');
+            btn.classList.add('btn-outline-secondary');
+        });
+
+        this.classList.remove('btn-outline-secondary');
+        this.classList.add('btn-primary');
+
+        annotationCanvas.style.cursor =
+            selectedTool === 'eraser' ? 'cell' : 'crosshair';
+
+    });
+
+});
+
+
+// =====================================================
+// DRAWING FUNCTIONS
+// =====================================================
+
+function getPoint(event) {
+
+    const rect = annotationCanvas.getBoundingClientRect();
+
+    return {
+        x: (event.clientX - rect.left) / rect.width,
+        y: (event.clientY - rect.top) / rect.height
+    };
+
+}
+
+function drawStroke(stroke) {
+
+    if (!stroke || !Array.isArray(stroke.points) || stroke.points.length < 1) {
+        return;
+    }
+
+    const points = stroke.points;
+
+    const scaleX = annotationCanvas.width;
+    const scaleY = annotationCanvas.height;
+
+    annotationContext.save();
+
+    annotationContext.lineCap = 'round';
+    annotationContext.lineJoin = 'round';
+
+    annotationContext.lineWidth =
+        Number(stroke.stroke_width || 4);
+
+    if (stroke.tool_type === 'eraser') {
+
+        annotationContext.globalCompositeOperation = 'destination-out';
+
+    } else {
+
+        annotationContext.globalCompositeOperation = 'source-over';
+
+        annotationContext.strokeStyle = stroke.color || '#ff0000';
+
+        if (stroke.tool_type === 'highlighter') {
+            annotationContext.globalAlpha = 0.30;
+            annotationContext.lineWidth =
+                Math.max(12, Number(stroke.stroke_width || 4) * 3);
         }
 
     }
-);
+
+    annotationContext.beginPath();
+
+    annotationContext.moveTo(
+        points[0].x * scaleX,
+        points[0].y * scaleY
+    );
+
+    for (let i = 1; i < points.length; i++) {
+
+        annotationContext.lineTo(
+            points[i].x * scaleX,
+            points[i].y * scaleY
+        );
+
+    }
+
+    if (points.length === 1) {
+
+        annotationContext.lineTo(
+            points[0].x * scaleX + 0.1,
+            points[0].y * scaleY + 0.1
+        );
+
+    }
+
+    annotationContext.stroke();
+    annotationContext.restore();
+
+}
+
+function redrawAnnotations() {
+
+    annotationContext.clearRect(
+        0,
+        0,
+        annotationCanvas.width,
+        annotationCanvas.height
+    );
+
+    savedStrokes.forEach(drawStroke);
+    pendingStrokes.forEach(drawStroke);
+
+}
+
+
+// =====================================================
+// DRAW ON CANVAS
+// =====================================================
+
+annotationCanvas.addEventListener('pointerdown', function(event) {
+
+    if (!pdfDocument) return;
+
+    event.preventDefault();
+
+    drawing = true;
+
+    annotationCanvas.setPointerCapture(event.pointerId);
+
+    currentStroke = {
+        tool_type: selectedTool,
+        color: colorInput.value,
+        stroke_width: Number(widthInput.value),
+        points: [getPoint(event)]
+    };
+
+    drawStroke(currentStroke);
+
+});
+
+annotationCanvas.addEventListener('pointermove', function(event) {
+
+    if (!drawing || !currentStroke) return;
+
+    event.preventDefault();
+
+    currentStroke.points.push(getPoint(event));
+
+    redrawAnnotations();
+
+    drawStroke(currentStroke);
+
+});
+
+function finishStroke() {
+
+    if (!drawing || !currentStroke) return;
+
+    drawing = false;
+
+    pendingStrokes.push(currentStroke);
+
+    currentStroke = null;
+
+    redrawAnnotations();
+
+    statusElement.textContent = 'Unsaved changes';
+
+}
+
+annotationCanvas.addEventListener('pointerup', finishStroke);
+annotationCanvas.addEventListener('pointercancel', finishStroke);
+
+
+// =====================================================
+// LOAD ANNOTATIONS FOR CURRENT PAGE
+// =====================================================
+
+async function loadAnnotations() {
+
+    savedStrokes = [];
+    pendingStrokes = [];
+
+    redrawAnnotations();
+
+    statusElement.textContent = 'Loading annotations...';
+
+    try {
+
+        const response = await fetch(
+            '../backend/annotation_fetch.php?material_id=' +
+            materialId + '&page_number=' + currentPage
+        );
+
+        const result = await response.json();
+
+        if (!result.success) {
+            throw new Error(result.message || 'Unable to load annotations.');
+        }
+
+        savedStrokes = result.annotations.map(function(item) {
+
+            let content = {};
+
+            try {
+                content = JSON.parse(item.content);
+            } catch (error) {
+                console.error('Invalid annotation data', error);
+            }
+
+            return {
+                tool_type: item.tool_type,
+                color: item.color,
+                stroke_width: Number(item.stroke_width),
+                points: content.points || []
+            };
+
+        });
+
+        redrawAnnotations();
+
+        statusElement.textContent =
+            savedStrokes.length + ' annotation(s) loaded';
+
+    } catch (error) {
+
+        console.error(error);
+        statusElement.textContent = 'Unable to load annotations';
+
+    }
+
+}
+
+
+// =====================================================
+// SAVE ANNOTATIONS
+// =====================================================
+
+document.getElementById('saveAnnotations').addEventListener('click', async function() {
+
+    if (pendingStrokes.length === 0) {
+
+        statusElement.textContent = 'No new annotations to save.';
+        return;
+
+    }
+
+    const button = this;
+
+    button.disabled = true;
+    statusElement.textContent = 'Saving...';
+
+    try {
+
+        for (const stroke of pendingStrokes) {
+
+            const response = await fetch('../backend/annotation_save.php', {
+
+                method: 'POST',
+
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+
+                body: JSON.stringify({
+
+                    csrf_token: csrfToken,
+                    material_id: materialId,
+                    page_number: currentPage,
+                    tool_type: stroke.tool_type,
+                    color: stroke.color,
+                    stroke_width: stroke.stroke_width,
+                    content: {
+                        points: stroke.points
+                    }
+
+                })
+
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(result.message || 'Save failed.');
+            }
+
+        }
+
+        pendingStrokes = [];
+
+        await loadAnnotations();
+
+        statusElement.textContent = 'Annotations saved successfully!';
+
+    } catch (error) {
+
+        console.error(error);
+
+        statusElement.textContent = error.message;
+
+    } finally {
+
+        button.disabled = false;
+
+    }
+
+});
+
+
+// =====================================================
+// CLEAR CURRENT PAGE
+// =====================================================
+
+document.getElementById('clearAnnotations').addEventListener('click', async function() {
+
+    if (!confirm('Clear all your annotations on this page?')) {
+        return;
+    }
+
+    try {
+
+        const response = await fetch('../backend/annotation_delete.php', {
+
+            method: 'POST',
+
+            headers: {
+                'Content-Type': 'application/json'
+            },
+
+            body: JSON.stringify({
+
+                csrf_token: csrfToken,
+                material_id: materialId,
+                page_number: currentPage
+
+            })
+
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error(result.message || 'Unable to clear annotations.');
+        }
+
+        savedStrokes = [];
+        pendingStrokes = [];
+
+        redrawAnnotations();
+
+        statusElement.textContent = 'Page annotations cleared.';
+
+    } catch (error) {
+
+        console.error(error);
+        statusElement.textContent = error.message;
+
+    }
+
+});
 
 
 // =====================================================
@@ -848,24 +1214,14 @@ document.getElementById('fullscreenButton').addEventListener(
 
 document.addEventListener('keydown', function(event) {
 
-    if (!pdfDocument) {
-        return;
+    if (!pdfDocument || event.target.matches('input')) return;
+
+    if (event.key === 'ArrowRight' && currentPage < pdfDocument.numPages) {
+        renderPage(currentPage + 1);
     }
 
-    if (event.key === 'ArrowRight') {
-
-        if (currentPage < pdfDocument.numPages) {
-            renderPage(currentPage + 1);
-        }
-
-    }
-
-    if (event.key === 'ArrowLeft') {
-
-        if (currentPage > 1) {
-            renderPage(currentPage - 1);
-        }
-
+    if (event.key === 'ArrowLeft' && currentPage > 1) {
+        renderPage(currentPage - 1);
     }
 
 });
