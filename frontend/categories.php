@@ -56,21 +56,29 @@ try {
     $levels = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     // GET CATEGORIES
-    $stmt = $pdo->query("
-        SELECT
-            lc.*,
-            l.level_name,
-            (
-                SELECT COUNT(*)
-                FROM teaching_materials tm
-                WHERE tm.level_category_id = lc.id
-            ) AS material_count
-        FROM level_categories lc
-        INNER JOIN levels l ON l.id = lc.level_id
-        ORDER BY l.id ASC, lc.id DESC
-    ");
+$stmt = $pdo->query("
+    SELECT
+        lc.id,
+        lc.level_id,
+        lc.category_id,
+        l.level_name,
+        c.category_name,
+        c.description,
+        c.status,
+        (
+            SELECT COUNT(*)
+            FROM teaching_materials tm
+            WHERE tm.level_category_id = lc.id
+        ) AS material_count
+    FROM level_categories lc
+    INNER JOIN levels l
+        ON l.id = lc.level_id
+    INNER JOIN categories c
+        ON c.id = lc.category_id
+    ORDER BY l.id ASC, c.category_name ASC
+");
 
-    $categories = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$categories = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 } catch (PDOException $e) {
 
@@ -316,7 +324,6 @@ include __DIR__ . '/partials/sidebar.php';
                         <thead class="table-light">
 
                             <tr>
-                                <th>#</th>
                                 <th>Category Name</th>
                                 <th>Educational Level</th>
                                 <th>Description</th>
@@ -349,7 +356,6 @@ include __DIR__ . '/partials/sidebar.php';
                                     <tr class="category-row"
                                         data-level="<?= categoryEscape($category['level_name']) ?>">
 
-                                        <td><?= $index + 1 ?></td>
 
                                         <td>
                                             <span class="fw-semibold">
