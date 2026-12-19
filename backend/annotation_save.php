@@ -105,4 +105,4 @@ $stmt->execute([
 echo json_encode([
     'success' => true,
     'annotation_id' => $pdo->lastInsertId()
-]);
+]); 

@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Dec 19, 2026 at 06:38 AM
+-- Generation Time: Dec 19, 2026 at 10:48 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.0.30
 
@@ -39,6 +39,13 @@ CREATE TABLE `annotations` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `annotations`
+--
+
+INSERT INTO `annotations` (`id`, `teacher_id`, `material_id`, `page_number`, `tool_type`, `color`, `stroke_width`, `content`, `created_at`, `updated_at`) VALUES
+(1, 2, 3, 1, 'highlighter', '#ff0000', 21.00, '{\"points\":[{\"x\":0.28594771241830064,\"y\":0.15997869318181818},{\"x\":0.28594771241830064,\"y\":0.16250394570707072},{\"x\":0.2908496732026144,\"y\":0.16250394570707072},{\"x\":0.2973856209150327,\"y\":0.16376657196969696},{\"x\":0.3088235294117647,\"y\":0.16376657196969696},{\"x\":0.32189542483660133,\"y\":0.16376657196969696},{\"x\":0.33986928104575165,\"y\":0.16376657196969696},{\"x\":0.35947712418300654,\"y\":0.16250394570707072},{\"x\":0.3872549019607843,\"y\":0.16250394570707072},{\"x\":0.41830065359477125,\"y\":0.16250394570707072},{\"x\":0.44607843137254904,\"y\":0.16250394570707072},{\"x\":0.4673202614379085,\"y\":0.16250394570707072},{\"x\":0.48366013071895425,\"y\":0.16250394570707072},{\"x\":0.4950980392156863,\"y\":0.16250394570707072},{\"x\":0.5032679738562091,\"y\":0.16250394570707072},{\"x\":0.511437908496732,\"y\":0.16124131944444445},{\"x\":0.5196078431372549,\"y\":0.15997869318181818},{\"x\":0.5277777777777778,\"y\":0.15997869318181818},{\"x\":0.5343137254901961,\"y\":0.1587160669191919},{\"x\":0.5392156862745098,\"y\":0.1587160669191919},{\"x\":0.5473856209150327,\"y\":0.1587160669191919},{\"x\":0.553921568627451,\"y\":0.1587160669191919},{\"x\":0.5588235294117647,\"y\":0.1587160669191919},{\"x\":0.5669934640522876,\"y\":0.1587160669191919},{\"x\":0.5718954248366013,\"y\":0.1587160669191919},{\"x\":0.5751633986928104,\"y\":0.1587160669191919},{\"x\":0.576797385620915,\"y\":0.1587160669191919},{\"x\":0.5784313725490197,\"y\":0.1587160669191919},{\"x\":0.5800653594771242,\"y\":0.1587160669191919},{\"x\":0.5816993464052288,\"y\":0.1587160669191919},{\"x\":0.5833333333333334,\"y\":0.1587160669191919},{\"x\":0.5882352941176471,\"y\":0.1587160669191919},{\"x\":0.5947712418300654,\"y\":0.15745344065656566},{\"x\":0.6045751633986928,\"y\":0.1561908143939394},{\"x\":0.6143790849673203,\"y\":0.15366556186868688},{\"x\":0.619281045751634,\"y\":0.1524029356060606},{\"x\":0.6225490196078431,\"y\":0.1524029356060606},{\"x\":0.6241830065359477,\"y\":0.15114030934343434},{\"x\":0.6258169934640523,\"y\":0.15114030934343434},{\"x\":0.6290849673202614,\"y\":0.1498776830808081},{\"x\":0.6323529411764706,\"y\":0.1498776830808081},{\"x\":0.6356209150326797,\"y\":0.1498776830808081},{\"x\":0.6372549019607843,\"y\":0.1498776830808081},{\"x\":0.6388888888888888,\"y\":0.14861505681818182},{\"x\":0.6405228758169934,\"y\":0.14861505681818182},{\"x\":0.6421568627450981,\"y\":0.14861505681818182},{\"x\":0.6437908496732027,\"y\":0.14861505681818182},{\"x\":0.6454248366013072,\"y\":0.14861505681818182},{\"x\":0.6470588235294118,\"y\":0.14861505681818182},{\"x\":0.6503267973856209,\"y\":0.14861505681818182},{\"x\":0.6519607843137255,\"y\":0.14861505681818182},{\"x\":0.6552287581699346,\"y\":0.14861505681818182},{\"x\":0.6584967320261438,\"y\":0.1498776830808081},{\"x\":0.6601307189542484,\"y\":0.1498776830808081},{\"x\":0.6633986928104575,\"y\":0.1498776830808081},{\"x\":0.6633986928104575,\"y\":0.15114030934343434},{\"x\":0.6650326797385621,\"y\":0.15114030934343434},{\"x\":0.6650326797385621,\"y\":0.1524029356060606}]}', '2026-12-19 09:31:13', '2026-12-19 09:31:13');
 
 -- --------------------------------------------------------
 
@@ -318,7 +325,20 @@ INSERT INTO `material_pages` (`id`, `material_id`, `page_number`, `page_image`, 
 (10, 3, 10, 'uploads/material_pages/material_3_f3a7762b7719/page-10.jpg', '2026-12-19 05:32:55'),
 (11, 3, 11, 'uploads/material_pages/material_3_f3a7762b7719/page-11.jpg', '2026-12-19 05:32:55'),
 (12, 3, 12, 'uploads/material_pages/material_3_f3a7762b7719/page-12.jpg', '2026-12-19 05:32:55'),
-(13, 3, 13, 'uploads/material_pages/material_3_f3a7762b7719/page-13.jpg', '2026-12-19 05:32:55');
+(13, 3, 13, 'uploads/material_pages/material_3_f3a7762b7719/page-13.jpg', '2026-12-19 05:32:55'),
+(14, 4, 1, 'uploads/material_pages/material_4_b42b827df7ab/page-01.jpg', '2026-12-19 09:39:55'),
+(15, 4, 2, 'uploads/material_pages/material_4_b42b827df7ab/page-02.jpg', '2026-12-19 09:39:55'),
+(16, 4, 3, 'uploads/material_pages/material_4_b42b827df7ab/page-03.jpg', '2026-12-19 09:39:55'),
+(17, 4, 4, 'uploads/material_pages/material_4_b42b827df7ab/page-04.jpg', '2026-12-19 09:39:55'),
+(18, 4, 5, 'uploads/material_pages/material_4_b42b827df7ab/page-05.jpg', '2026-12-19 09:39:55'),
+(19, 4, 6, 'uploads/material_pages/material_4_b42b827df7ab/page-06.jpg', '2026-12-19 09:39:55'),
+(20, 4, 7, 'uploads/material_pages/material_4_b42b827df7ab/page-07.jpg', '2026-12-19 09:39:55'),
+(21, 4, 8, 'uploads/material_pages/material_4_b42b827df7ab/page-08.jpg', '2026-12-19 09:39:55'),
+(22, 4, 9, 'uploads/material_pages/material_4_b42b827df7ab/page-09.jpg', '2026-12-19 09:39:55'),
+(23, 4, 10, 'uploads/material_pages/material_4_b42b827df7ab/page-10.jpg', '2026-12-19 09:39:55'),
+(24, 4, 11, 'uploads/material_pages/material_4_b42b827df7ab/page-11.jpg', '2026-12-19 09:39:55'),
+(25, 4, 12, 'uploads/material_pages/material_4_b42b827df7ab/page-12.jpg', '2026-12-19 09:39:55'),
+(26, 4, 13, 'uploads/material_pages/material_4_b42b827df7ab/page-13.jpg', '2026-12-19 09:39:55');
 
 -- --------------------------------------------------------
 
@@ -503,7 +523,8 @@ CREATE TABLE `teaching_materials` (
 --
 
 INSERT INTO `teaching_materials` (`id`, `level_category_id`, `title`, `description`, `material_type`, `file_path`, `cover_image`, `original_filename`, `file_size`, `total_pages`, `access_type`, `status`, `uploaded_by`, `created_at`, `updated_at`) VALUES
-(3, 1, 'trial_02', 'trial_02', 'pdf', 'uploads/materials/36c68ad705104d6c66b5b7d53b77d362.pdf', 'uploads/covers/4a91f0dd922661294ad6f4d1023c2637.png', 'The_Crown_of_Shadows_Production_Master.pdf', 662779, 13, 'free', 'published', 1, '2026-12-19 05:32:54', '2026-12-19 05:32:54');
+(3, 1, 'trial_02', 'trial_02', 'pdf', 'uploads/materials/36c68ad705104d6c66b5b7d53b77d362.pdf', 'uploads/covers/4a91f0dd922661294ad6f4d1023c2637.png', 'The_Crown_of_Shadows_Production_Master.pdf', 662779, 13, 'free', 'published', 1, '2026-12-19 05:32:54', '2026-12-19 05:32:54'),
+(4, 6, 'Subscribe', 'Subscribe', 'pdf', 'uploads/materials/76545caaac57811055557defdb592ee7.pdf', 'uploads/covers/4a2da4b81e42578e2ba035d091c545f6.png', 'The_Crown_of_Shadows_Production_Master.pdf', 662779, 13, 'subscription', 'published', 1, '2026-12-19 09:39:51', '2026-12-19 09:39:51');
 
 -- --------------------------------------------------------
 
@@ -668,7 +689,7 @@ ALTER TABLE `users`
 -- AUTO_INCREMENT for table `annotations`
 --
 ALTER TABLE `annotations`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- AUTO_INCREMENT for table `categories`
@@ -686,13 +707,13 @@ ALTER TABLE `levels`
 -- AUTO_INCREMENT for table `level_categories`
 --
 ALTER TABLE `level_categories`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=256;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=161;
 
 --
 -- AUTO_INCREMENT for table `material_pages`
 --
 ALTER TABLE `material_pages`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=14;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=27;
 
 --
 -- AUTO_INCREMENT for table `plan_levels`
@@ -752,7 +773,7 @@ ALTER TABLE `teacher_subscriptions`
 -- AUTO_INCREMENT for table `teaching_materials`
 --
 ALTER TABLE `teaching_materials`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT for table `users`
