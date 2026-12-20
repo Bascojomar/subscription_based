@@ -1,158 +1,258 @@
-
 <?php
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/auth.php';
 
+requireLogin();
+
+if (!isAdmin()) {
+    header('Location: ../frontend/dashboard.php');
+    exit;
+}
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-requireLogin();
+function back($type, $message)
+{
+    $_SESSION['flash_type'] = $type;
+    $_SESSION['flash_message'] = $message;
 
-if (!isAdmin()) {
-    http_response_code(403);
-    exit('Unauthorized access.');
-}
-
-function back($type, $message) {
-    $_SESSION[$type] = $message;
     header('Location: ../frontend/subscriptions.php');
     exit;
 }
 
+/*
+|--------------------------------------------------------------------------
+| REQUEST VALIDATION
+|--------------------------------------------------------------------------
+*/
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    back('error', 'Invalid request method.');
+    back('danger', 'Invalid request method.');
 }
 
-$token = $_POST['csrf_token'] ?? '';
+$sessionToken = $_SESSION['csrf_token'] ?? '';
+$submittedToken = $_POST['csrf_token'] ?? '';
 
 if (
-    empty($_SESSION['csrf_token']) ||
-    !hash_equals($_SESSION['csrf_token'], $token)
+    empty($sessionToken) ||
+    empty($submittedToken) ||
+    !hash_equals($sessionToken, $submittedToken)
 ) {
-    back('error', 'Invalid security token.');
+    back('danger', 'Invalid security token. Please try again.');
 }
 
-$id = filter_input(INPUT_POST, 'subscription_id', FILTER_VALIDATE_INT);
+$subscriptionId = filter_var(
+    $_POST['subscription_id'] ?? null,
+    FILTER_VALIDATE_INT
+);
+
 $action = $_POST['action'] ?? '';
 
-if (!$id || !in_array($action, ['mark_paid', 'approve', 'reject'], true)) {
-    back('error', 'Invalid subscription request.');
+$allowedActions = ['mark_paid', 'approve', 'reject'];
+
+if (!$subscriptionId || !in_array($action, $allowedActions, true)) {
+    back('danger', 'Invalid subscription request.');
 }
+
+/*
+|--------------------------------------------------------------------------
+| PROCESS SUBSCRIPTION
+|--------------------------------------------------------------------------
+*/
 
 try {
 
     $pdo->beginTransaction();
 
+    /*
+     * Lock the subscription record to prevent simultaneous processing.
+     */
+
     $stmt = $pdo->prepare("
-        SELECT ts.*, sp.duration_days
+        SELECT
+            ts.id,
+            ts.teacher_id,
+            ts.plan_id,
+            ts.status,
+            ts.payment_status,
+            ts.gcash_reference_number,
+            ts.payment_proof_path,
+            sp.plan_name,
+            sp.duration_days
         FROM teacher_subscriptions ts
-        INNER JOIN subscription_plans sp ON sp.id = ts.plan_id
-        WHERE ts.id = ?
+        INNER JOIN subscription_plans sp
+            ON sp.id = ts.plan_id
+        WHERE ts.id = :subscription_id
+        LIMIT 1
         FOR UPDATE
     ");
 
-    $stmt->execute([$id]);
-    $sub = $stmt->fetch(PDO::FETCH_ASSOC);
+    $stmt->execute([
+        'subscription_id' => $subscriptionId
+    ]);
 
-    if (!$sub) {
-        throw new Exception('Subscription not found.');
+    $subscription = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$subscription) {
+        throw new RuntimeException('Subscription record not found.');
     }
 
-    if ($sub['status'] !== 'pending') {
-        throw new Exception('This request has already been processed.');
+    if ($subscription['status'] !== 'pending') {
+        throw new RuntimeException(
+            'This subscription request has already been processed.'
+        );
     }
+
+    $adminId = (int)currentUser()['id'];
+
+    /*
+    |--------------------------------------------------------------------------
+    | ACTION: VERIFY PAYMENT
+    |--------------------------------------------------------------------------
+    */
 
     if ($action === 'mark_paid') {
 
-        if ($sub['payment_status'] !== 'unpaid') {
-            throw new Exception('Payment is not in unpaid status.');
+        if ($subscription['payment_status'] === 'paid') {
+            throw new RuntimeException('Payment is already verified.');
+        }
+
+        if (
+            empty($subscription['gcash_reference_number']) ||
+            empty($subscription['payment_proof_path'])
+        ) {
+            throw new RuntimeException(
+                'Missing GCash reference number or payment screenshot.'
+            );
         }
 
         $stmt = $pdo->prepare("
-            UPDATE teacher_subscriptions
-            SET payment_status = 'paid'
-            WHERE id = ?
-            AND status = 'pending'
-            AND payment_status = 'unpaid'
-        ");
+        UPDATE teacher_subscriptions
+        SET payment_status = 'paid',
+            updated_at = NOW()
+        WHERE id = :subscription_id
+        AND status = 'pending'
+        AND payment_status != 'paid'
+    ");
 
-        $stmt->execute([$id]);
+    $stmt->execute([
+        'subscription_id' => $subscriptionId
+    ]);
 
-        if ($stmt->rowCount() !== 1) {
-            throw new Exception('Unable to update payment.');
+    if ($stmt->rowCount() !== 1) {
+        throw new RuntimeException(
+            'Unable to verify this payment. Please refresh and try again.'
+        );
+    }
+
+    $pdo->commit();
+
+    back(
+        'success',
+        'Payment successfully verified. You can now approve the subscription.'
+    );
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | ACTION: APPROVE SUBSCRIPTION
+    |--------------------------------------------------------------------------
+    */
+
+    if ($action === 'approve') {
+
+        if ($subscription['payment_status'] !== 'paid') {
+            throw new RuntimeException(
+                'Please verify the GCash payment before approving.'
+            );
         }
 
-    } elseif ($action === 'approve') {
+        $durationDays = (int)$subscription['duration_days'];
 
-        if ($sub['payment_status'] !== 'paid') {
-            throw new Exception('Verify payment before approving.');
+        if ($durationDays <= 0) {
+            throw new RuntimeException(
+                'Invalid subscription duration. Please check the subscription plan.'
+            );
         }
 
-        $duration = (int)$sub['duration_days'];
-
-        if ($duration <= 0) {
-            throw new Exception('Invalid plan duration.');
-        }
-
-        $start = new DateTimeImmutable();
-        $end = $start->modify("+{$duration} days");
+        $startDate = new DateTimeImmutable('now');
+        $endDate = $startDate->modify('+' . $durationDays . ' days');
 
         $stmt = $pdo->prepare("
             UPDATE teacher_subscriptions
             SET
                 status = 'active',
-                start_date = ?,
-                end_date = ?,
-                approved_by = ?,
-                approved_at = NOW()
-            WHERE id = ?
-            AND status = 'pending'
+                start_date = :start_date,
+                end_date = :end_date,
+                approved_by = :approved_by,
+                approved_at = NOW(),
+                updated_at = NOW()
+            WHERE id = :subscription_id
+              AND status = 'pending'
+              AND payment_status = 'paid'
         ");
 
         $stmt->execute([
-            $start->format('Y-m-d H:i:s'),
-            $end->format('Y-m-d H:i:s'),
-            (int)currentUser()['id'],
-            $id
+            'start_date' => $startDate->format('Y-m-d H:i:s'),
+            'end_date' => $endDate->format('Y-m-d H:i:s'),
+            'approved_by' => $adminId,
+            'subscription_id' => $subscriptionId
         ]);
 
         if ($stmt->rowCount() !== 1) {
-            throw new Exception('Unable to approve subscription.');
+            throw new RuntimeException(
+                'Unable to activate this subscription.'
+            );
         }
 
-    } else {
+        $pdo->commit();
+
+        back(
+            'success',
+            'Subscription approved successfully. Teacher access is now active.'
+        );
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | ACTION: REJECT SUBSCRIPTION
+    |--------------------------------------------------------------------------
+    */
+
+    if ($action === 'reject') {
 
         $stmt = $pdo->prepare("
             UPDATE teacher_subscriptions
             SET
                 status = 'cancelled',
-                approved_by = ?,
-                approved_at = NOW()
-            WHERE id = ?
-            AND status = 'pending'
+                approved_by = :approved_by,
+                approved_at = NOW(),
+                updated_at = NOW()
+            WHERE id = :subscription_id
+              AND status = 'pending'
         ");
 
         $stmt->execute([
-            (int)currentUser()['id'],
-            $id
+            'approved_by' => $adminId,
+            'subscription_id' => $subscriptionId
         ]);
 
         if ($stmt->rowCount() !== 1) {
-            throw new Exception('Unable to reject subscription.');
+            throw new RuntimeException(
+                'Unable to reject this subscription.'
+            );
         }
+
+        $pdo->commit();
+
+        back(
+            'success',
+            'Subscription request has been rejected.'
+        );
     }
-
-    $pdo->commit();
-
-    $messages = [
-        'mark_paid' => 'Payment successfully verified.',
-        'approve' => 'Subscription successfully approved.',
-        'reject' => 'Subscription request rejected.'
-    ];
-
-    back('success', $messages[$action]);
 
 } catch (Throwable $e) {
 
@@ -160,7 +260,12 @@ try {
         $pdo->rollBack();
     }
 
-    error_log('Subscription process: ' . $e->getMessage());
+    error_log(
+        'Subscription approval error: ' . $e->getMessage()
+    );
 
-    back('error', $e->getMessage());
+    back(
+        'danger',
+        'Unable to process the subscription. Please try again or check the system logs.'
+    );
 }

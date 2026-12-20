@@ -93,44 +93,41 @@ if ($material['status'] !== 'published') {
 
 $hasAccess = false;
 
+// FREE MATERIAL
 if ($material['access_type'] === 'free') {
 
     $hasAccess = true;
 
 } else {
 
+    // PAID MATERIAL
+    // Active and paid subscription grants access.
+    // No teacher_level_access record is required.
+
     $stmt = $pdo->prepare("
-        SELECT ts.id
+        SELECT id
 
-        FROM teacher_subscriptions ts
+        FROM teacher_subscriptions
 
-        INNER JOIN teacher_level_access tla
-            ON tla.teacher_id = ts.teacher_id
+        WHERE teacher_id = :teacher_id
 
-        WHERE ts.teacher_id = ?
-        AND tla.level_id = ?
-        AND ts.status = 'active'
-        AND ts.payment_status = 'paid'
+        AND status = 'active'
+
+        AND payment_status = 'paid'
 
         AND (
-            ts.end_date IS NULL
-            OR ts.end_date >= CURDATE()
-        )
-
-        AND (
-            tla.expires_at IS NULL
-            OR tla.expires_at >= NOW()
+            end_date IS NULL
+            OR end_date >= NOW()
         )
 
         LIMIT 1
     ");
 
     $stmt->execute([
-        $user['id'],
-        $material['level_id']
+        'teacher_id' => $user['id']
     ]);
 
-    $hasAccess = (bool)$stmt->fetch();
+    $hasAccess = (bool) $stmt->fetchColumn();
 
 }
 

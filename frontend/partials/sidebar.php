@@ -86,7 +86,8 @@
 
                 <div class="menu-label">ACCOUNT</div>
 
-                <a href="profile.php" class="nav-link">
+                <a href="profile.php"
+                class="nav-link <?= ($currentPage ?? '') === 'profile' ? 'active' : '' ?>">
                     <i class="bi bi-person"></i>
                     My Profile
                 </a>
