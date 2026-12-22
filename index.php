@@ -2,6 +2,30 @@
 <?php
 
 require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/database.php';
+
+// Load branding and system name from admin Settings.
+$brandingSettings = [];
+try {
+    $stmt = $pdo->prepare("
+        SELECT setting_key, setting_value
+        FROM system_settings
+        WHERE setting_key IN ('system_name', 'system_logo', 'system_favicon')
+    ");
+    $stmt->execute();
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $brandingSettings[$row['setting_key']] = $row['setting_value'];
+    }
+} catch (Throwable $e) {
+    error_log('Unable to load branding settings: ' . $e->getMessage());
+}
+
+$systemName = trim($brandingSettings['system_name'] ?? '') ?: 'Subscription Based';
+$systemLogo = trim($brandingSettings['system_logo'] ?? '');
+$systemFavicon = trim($brandingSettings['system_favicon'] ?? '');
+
+$logoUrl = $systemLogo !== '' ? $systemLogo : '';
+$faviconUrl = $systemFavicon !== '' ? $systemFavicon : '';
 
 if (isLoggedIn()) {
     header("Location: frontend/dashboard.php");
@@ -40,7 +64,10 @@ switch ($error) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Login | Subscription Based</title>
+    <title>Login | <?= htmlspecialchars($systemName, ENT_QUOTES, 'UTF-8') ?></title>
+    <?php if ($faviconUrl !== ''): ?>
+        <link rel="icon" href="<?= htmlspecialchars($faviconUrl, ENT_QUOTES, 'UTF-8') ?>">
+    <?php endif; ?>
 
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -223,7 +250,13 @@ switch ($error) {
 
                 <div>
                     <div class="brand-icon">
-                        <i class="bi bi-book-half"></i>
+                        <?php if ($logoUrl !== ''): ?>
+                            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES, 'UTF-8') ?>"
+                                 alt="<?= htmlspecialchars($systemName, ENT_QUOTES, 'UTF-8') ?> logo"
+                                 style="width:100%;height:100%;object-fit:contain;border-radius:15px;">
+                        <?php else: ?>
+                            <i class="bi bi-book-half"></i>
+                        <?php endif; ?>
                     </div>
 
                     <div class="banner-content mt-5">
@@ -251,7 +284,7 @@ switch ($error) {
                 <div class="mb-4">
 
                     <span class="text-primary fw-semibold small">
-                        SUBSCRIPTION BASED
+                        <?= htmlspecialchars(strtoupper($systemName), ENT_QUOTES, 'UTF-8') ?>
                     </span>
 
                     <h2 class="form-title mt-2">
@@ -345,7 +378,7 @@ switch ($error) {
 
 
                 <div class="login-footer">
-                    &copy; <?= date('Y') ?> Subscription Based.
+                    &copy; <?= date('Y') ?> <?= htmlspecialchars($systemName, ENT_QUOTES, 'UTF-8') ?>.
                     All rights reserved.
                 </div>
 

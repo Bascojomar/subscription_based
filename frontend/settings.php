@@ -31,6 +31,99 @@ function esc($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
 
+
+/**
+ * Upload a branding image.
+ * Returns the relative path, or null when no file was selected.
+ */
+function uploadBrandingImage($file, $type)
+{
+    if (!$file || !isset($file['error']) || $file['error'] === UPLOAD_ERR_NO_FILE) {
+        return null;
+    }
+
+    if ($file['error'] !== UPLOAD_ERR_OK) {
+        throw new RuntimeException('The ' . $type . ' upload failed.');
+    }
+
+    $maxSize = ($type === 'logo') ? 2 * 1024 * 1024 : 1 * 1024 * 1024;
+
+    if ((int)$file['size'] > $maxSize) {
+        throw new RuntimeException(
+            ucfirst($type) . ' must not exceed ' . ($type === 'logo' ? '2MB.' : '1MB.')
+        );
+    }
+
+    if (
+        empty($file['tmp_name']) ||
+        !is_uploaded_file($file['tmp_name'])
+    ) {
+        throw new RuntimeException('Invalid uploaded ' . $type . ' file.');
+    }
+
+    $imageInfo = @getimagesize($file['tmp_name']);
+
+    if ($imageInfo === false) {
+        throw new RuntimeException('The ' . $type . ' must be a valid image.');
+    }
+
+    $allowedTypes = [
+        'image/png'  => 'png',
+        'image/jpeg' => 'jpg',
+        'image/webp' => 'webp'
+    ];
+
+    $mime = $imageInfo['mime'] ?? '';
+
+    if (!isset($allowedTypes[$mime])) {
+        throw new RuntimeException('Only PNG, JPG, and WEBP images are allowed.');
+    }
+
+    // Favicon images should be square to avoid distorted browser icons.
+    if ($type === 'favicon' && (int)$imageInfo[0] !== (int)$imageInfo[1]) {
+        throw new RuntimeException('The favicon image must be square (for example, 32 x 32 pixels).');
+    }
+
+    $uploadDirectory = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads'
+        . DIRECTORY_SEPARATOR . 'branding' . DIRECTORY_SEPARATOR;
+
+    if (!is_dir($uploadDirectory) && !mkdir($uploadDirectory, 0755, true) && !is_dir($uploadDirectory)) {
+        throw new RuntimeException('Unable to create the branding upload directory.');
+    }
+
+    $filename = $type . '_' . bin2hex(random_bytes(16)) . '.' . $allowedTypes[$mime];
+    $destination = $uploadDirectory . $filename;
+
+    if (!move_uploaded_file($file['tmp_name'], $destination)) {
+        throw new RuntimeException('Unable to save the uploaded ' . $type . '.');
+    }
+
+    return 'uploads/branding/' . $filename;
+}
+
+/**
+ * Delete only files stored in this application's branding directory.
+ */
+function deleteBrandingFile($relativePath)
+{
+    if (!is_string($relativePath) || strpos($relativePath, 'uploads/branding/') !== 0) {
+        return;
+    }
+
+    $filename = basename($relativePath);
+
+    if ($filename === '' || $filename === '.' || $filename === '..') {
+        return;
+    }
+
+    $fullPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads'
+        . DIRECTORY_SEPARATOR . 'branding' . DIRECTORY_SEPARATOR . $filename;
+
+    if (is_file($fullPath)) {
+        @unlink($fullPath);
+    }
+}
+
 /* =====================================
    DEFAULT SETTINGS
 ===================================== */
@@ -38,6 +131,8 @@ function esc($value) {
 $defaults = [
     'system_name' => 'Subscription Based',
     'system_description' => 'Teaching Materials and Subscription Management System',
+    'system_logo' => '',
+    'system_favicon' => '',
     'school_name' => '',
     'school_address' => '',
     'school_email' => '',
@@ -150,6 +245,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
         $newSettings = [
             'system_name' => trim($_POST['system_name'] ?? ''),
             'system_description' => trim($_POST['system_description'] ?? ''),
+            'system_logo' => $settings['system_logo'] ?? '',
+            'system_favicon' => $settings['system_favicon'] ?? '',
             'school_name' => trim($_POST['school_name'] ?? ''),
             'school_address' => trim($_POST['school_address'] ?? ''),
             'school_email' => trim($_POST['school_email'] ?? ''),
@@ -298,10 +395,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
         }
 
         /* =====================================
+           PROCESS BRANDING UPLOADS
+        ===================================== */
+
+        $newBrandingFiles = [];
+
+        if ($error === '') {
+            try {
+                $newLogo = uploadBrandingImage($_FILES['system_logo'] ?? null, 'logo');
+                $newFavicon = uploadBrandingImage($_FILES['system_favicon'] ?? null, 'favicon');
+
+                if ($newLogo !== null) {
+                    $newSettings['system_logo'] = $newLogo;
+                    $newBrandingFiles[] = $newLogo;
+                }
+
+                if ($newFavicon !== null) {
+                    $newSettings['system_favicon'] = $newFavicon;
+                    $newBrandingFiles[] = $newFavicon;
+                }
+            } catch (Throwable $e) {
+                foreach ($newBrandingFiles as $uploadedPath) {
+                    deleteBrandingFile($uploadedPath);
+                }
+
+                error_log('Branding upload error: ' . $e->getMessage());
+                $error = $e->getMessage();
+            }
+        }
+
+        /* =====================================
            SAVE EVERYTHING
         ===================================== */
 
         if ($error === '') {
+
+            $oldLogo = $settings['system_logo'] ?? '';
+            $oldFavicon = $settings['system_favicon'] ?? '';
 
             try {
                 $pdo->beginTransaction();
@@ -395,13 +525,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
 
                 $pdo->commit();
 
+                if (
+                    !empty($newSettings['system_logo']) &&
+                    $newSettings['system_logo'] !== $oldLogo
+                ) {
+                    deleteBrandingFile($oldLogo);
+                }
+
+                if (
+                    !empty($newSettings['system_favicon']) &&
+                    $newSettings['system_favicon'] !== $oldFavicon
+                ) {
+                    deleteBrandingFile($oldFavicon);
+                }
+
                 $settings = $newSettings;
-                $success = 'Settings, subscription plans, and GCash configuration successfully saved!';
+                $success = 'Settings, branding, subscription plans, and GCash configuration successfully saved!';
 
             } catch (Throwable $e) {
 
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
+                }
+
+                foreach ($newBrandingFiles as $uploadedPath) {
+                    deleteBrandingFile($uploadedPath);
                 }
 
                 error_log('Settings save error: ' . $e->getMessage());
@@ -735,7 +883,7 @@ include __DIR__ . '/partials/sidebar.php';
         </div>
     <?php endif; ?>
 
-    <form method="POST" action="">
+    <form method="POST" action="" enctype="multipart/form-data">
 
         <input
             type="hidden"
@@ -844,6 +992,89 @@ include __DIR__ . '/partials/sidebar.php';
                         class="form-control"
                         rows="3"
                     ><?= esc($settings['system_description']) ?></textarea>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- BRANDING CONFIGURATION -->
+
+        <div class="settings-card">
+
+            <div class="settings-card-header">
+                <div class="icon-box">
+                    <i class="bi bi-palette"></i>
+                </div>
+
+                <div>
+                    <h5>Branding Configuration</h5>
+                    <small>Upload the logo and favicon used by your system.</small>
+                </div>
+            </div>
+
+            <div class="settings-card-body">
+
+                <div class="row g-4">
+
+                    <div class="col-md-6">
+                        <label class="form-label">System Logo</label>
+
+                        <div class="border rounded p-3 mb-3 d-flex align-items-center justify-content-center"
+                             style="min-height:120px;background:#f8fafc;">
+                            <?php if (!empty($settings['system_logo'])): ?>
+                                <img
+                                    src="../<?= esc($settings['system_logo']) ?>"
+                                    alt="Current System Logo"
+                                    style="max-width:100%;max-height:100px;object-fit:contain;"
+                                >
+                            <?php else: ?>
+                                <span class="text-muted small">No system logo uploaded</span>
+                            <?php endif; ?>
+                        </div>
+
+                        <input
+                            type="file"
+                            name="system_logo"
+                            class="form-control"
+                            accept="image/png,image/jpeg,image/webp"
+                        >
+
+                        <small class="text-muted">
+                            PNG, JPG, or WEBP. Maximum 2MB. Transparent PNG is recommended.
+                            Leave empty to keep the current logo.
+                        </small>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">System Favicon</label>
+
+                        <div class="border rounded p-3 mb-3 d-flex align-items-center justify-content-center"
+                             style="min-height:120px;background:#f8fafc;">
+                            <?php if (!empty($settings['system_favicon'])): ?>
+                                <img
+                                    src="../<?= esc($settings['system_favicon']) ?>"
+                                    alt="Current System Favicon"
+                                    style="width:48px;height:48px;object-fit:contain;"
+                                >
+                            <?php else: ?>
+                                <span class="text-muted small">No favicon uploaded</span>
+                            <?php endif; ?>
+                        </div>
+
+                        <input
+                            type="file"
+                            name="system_favicon"
+                            class="form-control"
+                            accept="image/png,image/jpeg,image/webp"
+                        >
+
+                        <small class="text-muted">
+                            PNG, JPG, or WEBP. Maximum 1MB. Use a square image,
+                            preferably 32 x 32 or 48 x 48 pixels.
+                            Leave empty to keep the current favicon.
+                        </small>
+                    </div>
+
                 </div>
 
             </div>
@@ -1228,7 +1459,7 @@ include __DIR__ . '/partials/sidebar.php';
                 <div class="setting-toggle">
                     <div>
                         <strong>Maintenance Mode</strong>
-                        <small>Save this setting for future maintenance-mode implementation.</small>
+                        <small>Enable or disable maintenance mode for the system.</small>
                     </div>
 
                     <div class="form-check form-switch">
